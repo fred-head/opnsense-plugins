@@ -1,8 +1,10 @@
 # Standalone PHP Proof of Concept plan
 
-The PoC is planned under `sysutils/gdrive-backup/poc/` in this fork and will run independently of OPNsense as a PHP CLI app. It is not part of the current Phase 0 work. Use only a dedicated Google test account, a dedicated OAuth project and synthetic files. Never use a production firewall configuration.
+The Phase 0 plan was to create a PoC under `sysutils/gdrive-backup/poc/`, independent of OPNsense as a PHP CLI app. Phase 1 implementation now exists there. Use only a dedicated Google test account, a dedicated OAuth project and synthetic data. Never use a production firewall configuration.
 
-## Minimal proposed tree
+## Original proposed tree
+
+The Phase 0 proposal below described a broader PoC that included Drive API operations. The user-authorized Phase 1 scope is narrower: OAuth authentication and token management only. Drive folder/file operations are deferred to Phase 2 and require separate authorization; the original proposal is retained here for traceability.
 
 ```text
 sysutils/gdrive-backup/poc/
@@ -24,20 +26,66 @@ No `composer.json` is needed initially unless the current package/API library pr
 
 The `.gitignore` must exclude the local OAuth configuration, token JSON, lock/temp files, captured HTTP traffic and generated synthetic backup artifacts. Do not place secrets under a tracked fixture directory.
 
-## Planned commands
+## Actual Phase 1 structure
+
+```text
+sysutils/gdrive-backup/poc/
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── README.md
+├── compose.yaml
+├── bin/
+│   ├── _bootstrap.php
+│   ├── authorize.php
+│   ├── check-token.php
+│   ├── refresh.php
+│   ├── revoke.php
+│   └── status.php
+├── data/
+│   └── .gitkeep
+├── src/
+│   ├── Config.php
+│   ├── GoogleDeviceAuth.php
+│   ├── HttpClient.php
+│   ├── OAuthException.php
+│   └── TokenManager.php
+└── tests/
+    └── run.php
+```
+
+The implementation adds a small configuration loader, safe OAuth exception type and CLI bootstrap. `check-token.php` is an additional non-sensitive command that exercises automatic refresh without calling Drive. One small in-house PHP test runner and fake HTTPS transport replace an external test framework. No Composer package is used.
+
+## Original proposed commands and current disposition
 
 Suggested CLI actions:
 
-- `auth start` — request device/user code, print the returned URL and user code, then poll with the returned interval until granted, denied or expired.
-- `status` — show only connected/pending/expired state and expiry metadata, never tokens.
-- `refresh` — force a refresh-token exchange and verify the new access token can call Drive.
-- `folder create|show` — create/find the app-owned test folder.
-- `file upload|list|download|delete` — operate on one synthetic file.
-- `revoke` — call Google revocation and remove local tokens after resolved outcome.
+- `authorize.php` — request device/user code, print the returned URL and user code, then poll with the returned interval until granted, denied or expired.
+- `status.php` — show only local authorization state and expiry metadata, never tokens.
+- `refresh.php` — force a refresh-token exchange. This Phase 1 command checks the token endpoint only; it does not call Drive.
+- `check-token.php` — return an access token internally, refreshing automatically when required, and print only non-sensitive result metadata.
+- `folder create|show` — deferred to Phase 2; no Drive request is in this Phase 1 PoC.
+- `file upload|list|download|delete` — deferred to Phase 2; no Drive request is in this Phase 1 PoC.
+- `revoke.php` — call Google revocation and remove local tokens after resolved outcome.
 
 Commands should return nonzero exit codes for failed authorization/API/integrity outcomes and print sanitized diagnostics. Use strict mode or explicit validation for missing credentials and expired test state.
 
-## Implementation sequence
+## Phase 1 implementation decisions
+
+- PHP uses 7.4-compatible syntax. The PoC Docker image uses the official PHP 8.3 CLI image. The actual `PLUGIN_PHP` target remains unknown in this sparse checkout; do not infer OPNsense compatibility from the PoC image.
+- The application requests exactly `drive.file`. A returned different scope is rejected; if the response omits `scope`, the requested scope is stored as unconfirmed.
+- Device authorization code stays in process memory and is not displayed or written to disk. Tokens are stored in `data/tokens.json` with a `0700` parent directory and `0600` file/lock permissions, atomic rename, and exclusive lock around state-changing refresh/revocation.
+- `.env` is the local BYOC configuration file and is required to be owner-readable only. `.env`, token files, logs and temporary files are Git-ignored and Docker build context exclusions are explicit.
+- cURL verifies TLS peer and hostname, uses HTTPS-only endpoint validation, 5-second connect and 20-second total timeouts, no redirects and a 64 KiB response cap. Transient retries are bounded.
+- Token management includes forced refresh, refresh-if-needed, refresh-token preservation/rotation, revoked-token state, confirmation for revocation and distinct remote/local revocation outcomes.
+- This Phase 1 implementation contains no Drive API request, OPNsense integration, backup handling or production storage design.
+
+## Phase 1 status
+
+Mock tests are authored, but neither they nor PHP syntax checks could run because PHP is absent and Docker socket access failed. Results and the required rerun commands are recorded in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google authentication has been performed. Manual validation remains required, and Phase 2 must not start without separate authorization.
+
+## Original Phase 0 implementation sequence
 
 ### 1. OAuth registration and prerequisites
 
@@ -49,7 +97,7 @@ Implement small form-encoded HTTPS POST and JSON decoding with certificate verif
 
 ### 3. Token persistence and refresh
 
-Persist JSON with owner-only permissions, atomic temp-write/rename and an exclusive lock. Store `client_id`, `client_secret`, refresh token, access token, expiry timestamp, granted scope and token type; keep device code only while authorization is pending and remove it at terminal state. Force a refresh, then test a simulated expired access token. Verify restart/reload reads the refresh token and does not print it.
+The Phase 0 proposal suggested persisting client ID and secret with tokens. Phase 1 keeps those settings in the owner-only `.env` file and stores access/refresh tokens, expiry timestamp, granted scope and token type in owner-only JSON with atomic temp-write/rename and an exclusive lock. The device code stays in process memory and is cleared at terminal state. Force a refresh, then test a simulated expired access token. Verify restart/reload reads the refresh token and does not print it.
 
 ### 4. Google Drive API v3
 

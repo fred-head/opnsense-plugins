@@ -65,7 +65,7 @@ The current plugin accepts a folder ID typed by the user and lists every backup 
 3. **Manually typed existing folder ID:** insufficient evidence to claim access under `drive.file`; test against a folder not created/shared through the app. Do not ship as if it works.
 4. **Shared Drive:** `supportsAllDrives`, `includeItemsFromAllDrives`, correct corpus and permissions may be required by API calls. Those flags do not by themselves grant `drive.file` authorization. Test a folder created or selected with the user OAuth identity, backup listing, page tokens, trash/permanent-delete capabilities and retention under realistic Workspace roles.
 
-Home Assistant's current Google Drive integration is a useful example: it uses `drive.file`, creates an app-owned root folder and tags it with application properties. Its folder approach supports the app-owned-folder design; it does not prove our OPNsense flows or Shared Drive semantics.
+For a later Drive API validation phase, Home Assistant's current Google Drive integration is a useful example: it uses `drive.file`, creates an app-owned root folder and tags it with application properties. Its folder approach supports the app-owned-folder design; it does not prove our OPNsense flows or Shared Drive semantics. Phase 1 itself is restricted to authentication and token management and does not call Drive.
 
 ## Policy assessment: is OPNsense a limited-input application?
 

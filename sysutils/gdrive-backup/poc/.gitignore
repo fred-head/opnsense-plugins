@@ -1,0 +1,8 @@
+.env
+data/*
+!data/.gitkeep
+*.log
+*.tmp
+*.tmp.*
+coverage/
+.phpunit.cache/

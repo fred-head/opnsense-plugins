@@ -72,7 +72,7 @@ The browser poll should be scheduled from Google's returned `interval`. Each sta
 
 ## Drive folder strategy under `drive.file`
 
-For Phase 1/2 PoC, create an app-owned visible root folder in the authorized user's My Drive. Store its Drive ID and an app-private metadata marker in the local config/state. Upload test files as children and list only app-owned files. Do not start with arbitrary manually entered folder IDs.
+For a later, separately authorized Drive API validation phase, create an app-owned visible root folder in the authorized user's My Drive. Store its Drive ID and an app-private metadata marker in local state. Upload test files as children and list only app-owned files. Do not start with arbitrary manually entered folder IDs. Phase 1 is limited to OAuth authentication and token management and makes no Drive API calls.
 
 Before offering existing folder selection or Shared Drive targets, validate how Google Picker can be introduced through OPNsense's WebGUI and how the selected item is shared with the app. `supportsAllDrives`, `includeItemsFromAllDrives`, `corpora`, `pageToken`, trash state and role-based deletion need separate API checks. A manually pasted folder ID must never be treated as an authorization grant.
 

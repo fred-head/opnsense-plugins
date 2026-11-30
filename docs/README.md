@@ -6,8 +6,8 @@ This project evaluates an OAuth 2.0 Device Authorization Flow option for the exi
 
 - Analyzed repository revision: `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
 - Working branch: `poc/gdrive-device-flow`.
-- Current phase: Phase 0, repository analysis and project documentation.
-- No plugin source code or Proof of Concept has been changed or created by this Phase 0 work.
+- Current phase: Phase 1 implementation is authored; automated execution and manual live Google integration validation are pending.
+- The standalone authentication/token lifecycle PoC is under `sysutils/gdrive-backup/poc/`. Existing OPNsense plugin source remains unchanged.
 - Google documents Device Authorization Flow for limited-input devices and lists `drive.file` as a supported scope. Whether the OPNsense appliance plus external browser workflow is an appropriate production use under Google's OAuth policies remains an open question pending practical validation and policy confirmation.
 
 ## Documents
@@ -21,16 +21,21 @@ This project evaluates an OAuth 2.0 Device Authorization Flow option for the exi
 7. [Development roadmap](07-development-roadmap.md) — Phases 0 through 8 and exit gates.
 8. [Testing strategy](08-testing-strategy.md) — planned verification; no tests were run in Phase 0.
 9. [Open questions](09-open-questions.md) — policy, scope, UI, storage and compatibility questions.
-10. [Sources](10-sources.md) — authoritative and community source register, accessed 2026-11-30.
+10. [Sources](10-sources.md) — authoritative and community source register, checked 2026-11-30.
+11. [Phase 1 implementation report](11-phase-1-implementation-report.md) — implementation, test results, security decisions, manual integration checklist and Phase 2 gates.
 
 ## Key architectural constraints
 
 - Extend the current plugin and keep the service-account path operational.
 - Reuse the existing OPNsense backup provider, encryption, scheduling and retention mechanisms where their behavior is suitable.
 - Google supports the device flow only with a set of allowed scopes that includes `https://www.googleapis.com/auth/drive.file`; the device flow requires the registered OAuth client type “TVs and Limited Input devices”.
-- `drive.file` grants per-file access. An ID for an arbitrary existing Drive folder does not establish that the app can list or modify it. The first PoC should create and use an app-owned folder; selecting existing folders or Shared Drive locations needs a separate access design and validation.
+- `drive.file` grants per-file access. An ID for an arbitrary existing Drive folder does not establish that the app can list or modify it. A later separately authorized Drive API validation phase should create and use an app-owned folder; selecting existing folders or Shared Drive locations needs a separate access design and validation. Phase 1 makes no Drive API calls.
 - Do not ship shared OAuth credentials. Users supply credentials for their own Google Cloud project (BYOC).
-- Do not begin Phase 1 until the user explicitly authorizes the next phase.
+- Phase 1 was explicitly authorized. Do not begin Phase 2 until the user explicitly authorizes it.
+
+## Phase status
+
+The mock test suite is authored, but PHP syntax checks and tests could not run because the host has no PHP and Docker socket access failed; details are in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google account or credentials were available to the implementation. Phase 1 is not fully complete or live-validated until automated checks and the owner's manual checklist pass. The OPNsense target PHP version remains unconfirmed because the sparse checkout does not include the shared build files defining `PLUGIN_PHP`.
 
 ## Evidence and traceability
 

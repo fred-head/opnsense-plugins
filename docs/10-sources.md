@@ -1,6 +1,6 @@
 # Sources and research register
 
-**Research date:** 2026-11-30. Google pages below are authoritative primary sources unless labeled otherwise. Links were checked using the connected search/document tools; local shell networking to GitHub failed. Since web content changes, revisit each source before implementation and cite the version/date in later decisions.
+**Research/check date:** 2026-11-30. Google pages below are authoritative primary sources unless labeled otherwise. Links were checked using the connected search/document tools for Phase 0 and again while preparing Phase 1 setup instructions. Local shell networking to GitHub failed. Since web content changes, revisit each source before relying on current setup labels or policy.
 
 ## Repository and OPNsense
 
@@ -29,9 +29,11 @@
 | [OAuth 2.0 for TV and Limited-Input Device Applications](https://developers.google.com/identity/protocols/oauth2/limited-input-device) | Client type, device code and token endpoints, polling, errors, token refresh/revocation and allowed scopes. Page last updated 2026-11-19. |
 | [Using OAuth 2.0 to Access Google APIs](https://developers.google.com/identity/protocols/oauth2) | General Google OAuth flows and refresh token invalidation conditions. |
 | [OAuth 2.0 Policies](https://developers.google.com/identity/protocols/oauth2/policies) | Client/platform registration, secret/token handling, least privilege and app/homepage policy. |
+| [Google Auth Platform setup help](https://support.google.com/cloud/answer/15544987) | Current Branding, Audience, Personal mode and client setup guidance; revisited 2026-11-30. |
+| [Google Auth Platform audience and publishing status](https://support.google.com/cloud/answer/15549945) | Personal/External/Internal audience behavior, test users and seven-day Testing authorization lifetime; revisited 2026-11-30. |
+| [Google Drive API-specific authorization scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | Current `drive.file` per-file access description and scope classifications; last updated 2026-09-03 and revisited 2026-11-30. |
+| [Google OAuth web-server revocation reference](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke) | Revocation endpoint, successful HTTP status, delayed effect and project-wide grant implications; revisited 2026-11-30. |
 | [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy) | Appropriate access, Limited Use, secure handling, user-data use and enforcement. |
-| [Google Drive API-specific authorization scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | Scope classifications, `drive.file` behavior and Picker recommendation. Page last updated 2026-09-03. |
-| [Google OAuth app audience / publishing status help](https://support.google.com/cloud/answer/15549945) | Current Personal, Testing and Production behavior; test-user and seven-day expiry information. |
 | [Google OAuth production readiness](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) | Verification readiness and Workspace controls. |
 | [Google OAuth best practices](https://developers.google.com/identity/protocols/oauth2/resources/best-practices) | Credential and refresh-token handling recommendations. |
 | [OAuth 2.0 Device Authorization Grant, RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) | Protocol semantics, polling interval and `slow_down` backoff rule. |

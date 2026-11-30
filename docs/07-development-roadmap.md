@@ -1,11 +1,11 @@
 # Development roadmap
 
-The project has nine phases. The current authorized task covers Phase 0 only. Stop at each phase boundary and wait for explicit user authorization before beginning the next phase.
+The project has nine phases. Phase 1 implementation is authored; automated execution and manual Google integration validation remain pending. Stop at each phase boundary and wait for explicit user authorization before beginning the next phase.
 
 | Phase | Scope | Exit gate |
 |---|---|---|
-| **0 — Repository analysis and project documentation** | Inspect the current sparse checkout, plugin sources, repository rules, official Google requirements, upstream/community work and Home Assistant reference. Create this documentation set and root `AGENTS.md`. | Docs and persistent agent guide exist; findings are tied to `cf017afb5370bb4a2d764754ac1c2d78430dff75`; source tree remains untouched; Git has no commits/pushes. **Current phase.** |
-| **1 — Standalone PHP Device Authorization Flow PoC** | Build an isolated CLI flow under `sysutils/gdrive-backup/poc/`; validate client type, consent screens, code display, polling errors, token acquisition and secure local persistence. Synthetic data only. | User authorizes Phase 1; tests pass using a dedicated account/project; Google platform fit and BYOC setup are documented. |
+| **0 — Repository analysis and project documentation** | Inspect the current sparse checkout, plugin sources, repository rules, official Google requirements, upstream/community work and Home Assistant reference. Create this documentation set and root `AGENTS.md`. | Docs and persistent agent guide exist; findings are tied to `cf017afb5370bb4a2d764754ac1c2d78430dff75`; source tree remained untouched; Git had no commits/pushes. **Complete.** |
+| **1 — Standalone PHP Device Authorization Flow PoC** | Build an isolated CLI flow under `sysutils/gdrive-backup/poc/`; validate client type, consent screens, code display, polling errors, token acquisition and secure local persistence. Synthetic data only. | Code, docs and mocked tests are authored. **PHP lint/test execution, manual Google integration and policy fit remain pending. Current phase; validation gate not yet passed.** |
 | **2 — Drive API and token lifecycle validation** | Validate refresh, token expiry/revocation, app-owned folder, upload/list/download/integrity/delete, pagination and API error handling under consumer and Workspace accounts. Assess Shared Drive and picker semantics separately. | All Phase 2 acceptance criteria pass; documented limitations and refresh behavior; no production config used. |
 | **3 — Integration into existing OPNsense plugin** | Add user OAuth mode beside service-account mode; reuse Drive API and existing backup provider. Preserve old config and backup data behavior. Resolve secure token storage and error/status semantics. | Code review, package/build/lint in the supported environment, and service-account regression results are satisfactory. |
 | **4 — WebGUI integration** | Add non-blocking start/status/stop/disconnect, user code/verification URL display, CSRF and privileges, account state and troubleshooting. Reuse current backup page where supported. | UI tested for authorization, refresh failure, denied/expired flow and disconnect; no blocking server requests; OPNsense maintainers' extension approach considered. |
@@ -16,4 +16,4 @@ The project has nine phases. The current authorized task covers Phase 0 only. St
 
 ## Phase 0 result
 
-Phase 0 is documented in `docs/01-current-plugin-analysis.md` through `docs/10-sources.md` and `AGENTS.md`. No plugin code, PoC code or tests were changed or run in this phase. The next task would be a Phase 1 plan/authorization followed by the standalone CLI PoC; this roadmap does not itself authorize starting it.
+Phase 0 is documented in `docs/01-current-plugin-analysis.md` through `docs/10-sources.md` and `AGENTS.md`. Phase 1 implementation and outstanding manual validation are documented in [the implementation report](11-phase-1-implementation-report.md). Phase 2 has not started and requires explicit user authorization.

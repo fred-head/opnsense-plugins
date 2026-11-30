@@ -1,0 +1,16 @@
+services:
+  poc:
+    build: .
+    working_dir: /app
+    user: "${LOCAL_UID:-10001}:${LOCAL_GID:-10001}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"
+      GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
+      OAUTH_TOKEN_FILE: /app/data/tokens.json
+    volumes:
+      - ./:/app:ro
+      - ./data:/app/data:rw
+    network_mode: bridge

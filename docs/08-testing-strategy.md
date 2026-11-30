@@ -1,6 +1,6 @@
 # Testing strategy
 
-This document describes tests for later phases. No automated tests, lint, builds, package commands or live OAuth requests were run in Phase 0. The local host lacks `make`, `bmake` and PHP, and the checkout omits shared `Mk/` build files due to preserved sparse checkout.
+Phase 0 defined the test strategy below. Phase 1 now includes a lightweight fake HTTP transport and a standalone PHP test runner. The host still lacks PHP and the sparse checkout omits shared `Mk/` build files; exact Phase 1 test and syntax results, including any container/runtime limitations, are recorded in [the implementation report](11-phase-1-implementation-report.md). No live Google OAuth request was made by the implementation.
 
 ## 1. Static and unit tests
 
@@ -12,6 +12,12 @@ Run in an environment with the full repository and the supported PHP versions:
 - Unit tests for Drive v3 query construction, escaping, pagination, trashed filtering, metadata parsing, content hashes and retention ordering.
 - Use an injectable fake HTTP transport; fixtures contain synthetic token/error responses only and no real credentials.
 - Test that logs, API status payloads and CLI output redact all credentials/tokens/device codes.
+
+### Phase 1 coverage
+
+`sysutils/gdrive-backup/poc/tests/run.php` uses synthetic fixtures and controllable clock/sleep callbacks. It covers configuration validation and permissions, device response parsing, exact requested scope, interval and expiry behavior, `authorization_pending`, `slow_down`, denial, missing refresh token, malformed responses, invalid client/scope, bounded network retries, token expiry metadata, owner-only persistence, automatic and forced refresh, refresh-token preservation and rotation, revoked refresh tokens, remote revocation success/failure, local token deletion, unexpected-scope rejection and error redaction. Tests do not need a Google account and must not print synthetic token values.
+
+Phase 1 does not test Drive API file operations, OPNsense package/style targets, target PHP compatibility, concurrency across separate processes, a live Google grant or firewall integration. Those remain separate follow-up checks.
 
 ## 2. Device authorization integration tests
 
@@ -82,3 +88,7 @@ After PoC and code review, run in a disposable OPNsense VM using Parallels or Vi
 ## 8. Production validation gate
 
 A production trial is a later explicit phase. It requires successful lab/regression/security review, verified recovery backup, user consent to use a dedicated Google account/project and folder, monitored failures, documented rollback, and an agreed cleanup/disconnect plan. Do not use actual firewall configuration in the standalone PoC.
+
+## Phase 1 live integration status
+
+The owner must run the dedicated-project checklist in [the Phase 1 implementation report](11-phase-1-implementation-report.md). A passing mock suite demonstrates code paths and token handling under fixtures; it does not establish that Google accepts a particular BYOC client/audience combination or that an OPNsense appliance qualifies under Google's limited-input policies. Do not proceed to Phase 2 Drive operations or OPNsense integration before the user authorizes that phase.

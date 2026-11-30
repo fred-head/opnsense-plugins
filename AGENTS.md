@@ -7,8 +7,8 @@
 - Plugin: `sysutils/gdrive-backup/`.
 - Current experimental branch: `poc/gdrive-device-flow`.
 - Eventual upstream-compatible development branch: `feature/gdrive-device-flow`.
-- Standalone PHP CLI PoC, only after authorization: `sysutils/gdrive-backup/poc/`.
-- Current phase at this document's creation: Phase 0 (analysis and documentation). The analyzed plugin revision is `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
+- Standalone PHP CLI PoC: `sysutils/gdrive-backup/poc/` (Phase 1 implementation authorized and authored; automated execution and manual live Google validation are pending).
+- Current phase at this document's update: Phase 1 implementation and verification. The analyzed plugin revision is `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
 - Project objective: extend the existing plugin with BYOC OAuth 2.0 Device Authorization Flow for personal and Workspace Google accounts while preserving service-account authentication and reusing Google Drive API v3, existing backup encryption, scheduling and retention where appropriate.
 - Architectural decisions: PHP first; OAuth Device Flow; user-provided OAuth credentials; `drive.file` least privilege; no centralized credentials, authentication server, redirect service or public OPNsense endpoint; keep dependencies low; do not remove service-account support.
 - Google policy suitability of a remote-WebGUI-administered firewall as a limited-input device is an open risk. Never describe technical endpoint support as policy approval.
@@ -23,7 +23,7 @@
 - Separate authentication/token lifecycle from backup operations where appropriate; do not build abstractions without an actual need.
 - Verify Google OAuth, Drive API and OPNsense behavior against official/current sources and practical tests.
 - Treat `drive.file` as per-file access. A user-entered Drive folder ID alone is not proof of OAuth authorization.
-- Keep Phase 1 PoC independent of OPNsense until it proves device grant, refresh and Drive operations.
+- Keep the Phase 1 PoC independent of OPNsense. Phase 1 validates device grant and token lifecycle only; Drive API behavior remains a later phase.
 
 ## Git workflow
 
@@ -64,7 +64,7 @@
 
 ## Testing requirements
 
-- Start with the standalone PHP PoC under `sysutils/gdrive-backup/poc/` after Phase 1 is explicitly authorized.
+- Keep Phase 1 work in the standalone PHP PoC under `sysutils/gdrive-backup/poc/`; do not integrate it into the plugin until the next phase is explicitly authorized.
 - Use a dedicated Google Cloud project and test Google accounts, with synthetic files only.
 - Integrate into an isolated OPNsense VM only after PoC validation.
 - Use Parallels or VirtualBox for the test environment.

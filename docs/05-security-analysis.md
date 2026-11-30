@@ -1,6 +1,6 @@
 # Preliminary security analysis
 
-This is a source-based review of commit `cf017afb5370bb4a2d764754ac1c2d78430dff75` plus a proposed OAuth design. It is not a penetration test or a runtime verification. Severity reflects potential impact on a firewall holding a highly sensitive configuration, not a confirmed exploit.
+This document records a source-based review of commit `cf017afb5370bb4a2d764754ac1c2d78430dff75`, the proposed OAuth design, and the standalone Phase 1 PoC. It is not a penetration test or production security review. Severity reflects potential impact on a firewall holding a highly sensitive configuration, not a confirmed exploit.
 
 ## Findings and mitigations
 
@@ -46,3 +46,18 @@ This is a source-based review of commit `cf017afb5370bb4a2d764754ac1c2d78430dff7
 6. Treat refresh failure/revocation as “reauthorization required”; never retry indefinitely or fail open to service-account credentials/plaintext.
 7. Ensure CSRF/session authorization and bounded polling before connecting OAuth actions to the WebGUI.
 8. Validate confidentiality, restoreability, tamper behavior and HA migration in an isolated OPNsense VM before a production trial.
+
+## Phase 1 PoC security decisions and residual risks
+
+The standalone PoC implements the following local controls:
+
+- OAuth HTTP requests use HTTPS to a fixed Google OAuth host, cURL peer and hostname verification, no redirects, a 5-second connect timeout, a 20-second total timeout, and a 64 KiB response cap. Error messages do not include OAuth response bodies, exception details, tokens, or the device code.
+- Only `drive.file` is requested. A returned scope set other than exactly that scope is rejected before storage. If Google omits the scope field, status labels it as requested but unconfirmed.
+- `.env` credentials and token files are Git-ignored. The loader rejects `.env` permissions broader than `0600`; token data and lock files are written with `0600` in a `0700` directory. Writes use a temporary file plus atomic rename. Refresh, token replacement, and revocation serialize through an exclusive lock and re-read stored state after locking.
+- Access tokens refresh automatically within 60 seconds of expiry. If Google returns no replacement refresh token, the old token is retained. On `invalid_grant`, token values are removed and a reauthorization-required marker remains.
+- Revocation requires a typed confirmation. The CLI separately reports Google's HTTP 200 acceptance and local token deletion. A failed remote request still removes local tokens, but exits nonzero and directs the user to Google's account connections page.
+- The optional container uses a read-only root, no published ports, source mounted read-only, token directory mounted writable, and a non-root UID. Docker build context excludes `.env` and generated token data.
+
+These controls protect against common accidental disclosure and partial-write failures; they do not encrypt secrets at rest. A local user with the same account, root access, process inspection access, or a compromised host can read the refresh token and `.env`. The Docker volume is also host-readable according to host permissions. This storage is only for isolated PoC validation and must not be copied into production OPNsense design without a separate secret-storage review.
+
+The CLI makes no Drive API calls, so it does not prove the actual Google grant can access a file, that `drive.file` fits the later backup behavior, or that firewall use meets Google's policy. Google says revocation can affect other clients registered under the same Cloud project; the PoC README recommends a dedicated project and requires confirmation before revocation. The project owner must complete manual device grant, refresh, deny, expiry and revoke checks. No live credentials were used by the implementation.
