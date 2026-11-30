@@ -134,24 +134,30 @@ The mocked suite currently contains **24 test cases** covering configuration val
 |---|---|
 | Automated mock tests (`php tests/run.php`) | **Not run:** `php: command not found` (exit 127). |
 | PHP syntax checks (`php -l`) | **Not run:** PHP CLI is absent. |
-| Optional Docker image build | **Blocked:** `docker compose build` could not access `/var/run/docker.sock` (`permission denied`). Escalated invocation returned the same socket error. |
-| Live Google OAuth | **Not run:** no test credentials or account were provided, and the coding agent must not receive them. |
+| Optional Docker image build | **Not verified by the coding agent:** Docker Engine access was denied in its environment. The repository owner has since run the PoC container successfully; whether the owner rebuilt the image is not reported. |
+| Live Google OAuth | **Partially validated by the repository owner on 2026-11-30:** device authorization succeeded after the account was added as a test user; Google returned access and refresh tokens and the PoC reported owner-only local storage. A separate Docker Compose status run showed the stored authorization, an unexpired access-token timestamp, refresh-token availability and the `drive.file` scope. No token values or account identifiers are recorded. |
 | OPNsense package/style/build checks | **Not run:** Phase 1 is standalone, the shared build files are not in this sparse checkout, and no target PHP version was established. |
 | Repository whitespace/delimiter checks | **Passed:** `git diff --check`; custom whitespace/newline scan across tracked and untracked files; balanced-delimiter lexical scan across all 12 PHP files. These are not substitutes for `php -l`. |
 
-The implementation is not test-verified until the PHP commands below pass in an environment with PHP and cURL. Docker remains optional; this environment's socket denial is not a Docker requirement in general.
+The automated mock suite and full PHP syntax checks have not been reported as run. The successful owner-reported authorization and status commands demonstrate that those CLI entry points ran in the owner's Docker environment, but do not replace the mock suite or a complete syntax check. Docker remains optional.
 
 ### Phase 1.1 addendum
 
 Phase 1.1 corrects the authorization orchestration call, centralizes token path validation, preserves existing directory modes, binds records to the authorizing Client ID, adds timeout backoff and expiry/cancellation checks at every poll boundary, and honors bounded `Retry-After` values. Legacy token records without a Client ID are treated as requiring reauthorization; remote revocation remains available. The `AuthorizationCommand` test invokes the production orchestration with fake HTTP and verifies safe output, exit codes and persistence. These regression cases were authored after the Phase 1 baseline above; they have not passed a PHP runtime yet. Exact environment results and finding statuses are in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md).
+
+### Owner-reported live authorization result (2026-11-30)
+
+The owner first received Google's 403 `access_denied` page stating that the app was in testing and only approved testers could access it. After adding the Google account used in the browser to the OAuth project's **Audience > Test users** list, a fresh Device Authorization Flow completed successfully. The CLI reported that both access and refresh tokens were received and stored with owner-only permissions. A separate `docker compose run` of `status.php` confirmed local authorization metadata, refresh-token availability and the granted `drive.file` scope. This is evidence for one External / Testing setup and that account only; it does not validate Personal, Workspace/Internal or production audience behavior. The status command reads local state and does not remotely validate Google connectivity.
+
+No device code, user code, Client ID, account identity or token value is retained in this report.
 
 ## 8. Known limitations
 
 - No Google Drive API operations, Drive connectivity check, app-owned folder, backup, encryption, or OPNsense integration are included.
 - Local `.env` and token JSON are not encrypted at rest. File mode restrictions do not protect against root, the same local user, process inspection, or a compromised host.
 - The target OPNsense `PLUGIN_PHP` version is unresolved. PHP 7.4 compatibility is a source-level intent, not a tested compatibility claim.
-- The Docker build, PHP syntax, and mock suite were not executable in the current environment.
-- Google device client availability for different audience modes, the firewall's policy suitability, and live Personal/External/Workspace behavior remain unvalidated.
+- The Docker image build, full PHP syntax check, and automated mock suite have not been reported as completed by the repository owner. Docker execution of authorization and status commands has succeeded in the owner's environment.
+- Google device authorization has been live-tested only once with an External / Testing project and an allowlisted account. Personal/Workspace behavior and the firewall's policy suitability remain unvalidated.
 - Multi-process locking is implemented but no concurrent-process stress test was executed.
 - Google may revoke refresh tokens or impose additional account and Workspace policy restrictions.
 
@@ -169,27 +175,28 @@ Phase 1.1 corrects the authorization orchestration call, centralizes token path 
 Run this only with a dedicated Google Cloud test project and account. Do not send the OAuth client ID/secret, user code, device code, access token, refresh token, or token file to the coding agent. Use a dedicated project because revocation may affect other clients in that project.
 
 1. [ ] Create/select the test project, enable Google Drive API, configure Branding and Audience, and record audience, publishing state, account type and date.
-2. [ ] In Google Auth Platform > Clients, create **TVs and Limited Input devices**. If unavailable for the intended audience, stop; do not substitute another client type or flow.
-3. [ ] Configure local credentials from `.env.example`; run `chmod 600 .env` and `chmod 700 data`; keep the default ignored `data/tokens.json` path if its parent directories are not group/world writable, or choose a dedicated absolute `tokens.json` outside the repository in a PHP-user-owned `0700` directory with safe parent permissions.
-4. [ ] Run `php bin/authorize.php`. Confirm Google returns a verification URL, user code, expiry and interval, and that the CLI displays the URL/user code as returned without displaying the device code.
-5. [ ] Open the URL on a separate browser device, enter the case-sensitive code, sign into the dedicated account, inspect consent, and grant only `drive.file`.
-6. [ ] Confirm authorization finishes and reports access-token and refresh-token receipt. Do not inspect/copy token values for sharing.
-7. [ ] Run `php bin/status.php`. Confirm local authorized state, expiry, refresh-token availability and scope metadata; note that this is not a Drive API connection test.
-8. [ ] Exit the process, start a new one and run `php bin/status.php` again. Confirm persisted local state remains available after process restart.
-9. [ ] Temporarily change only the configured Client ID to another syntactically valid value, run `php bin/status.php`, `php bin/check-token.php` and `php bin/refresh.php`, then restore the original ID. Status must require reauthorization and token acquisition/refresh must fail before using the stored authorization.
-10. [ ] Run `php bin/refresh.php` while the test account is still authorized. Confirm it refreshes without another Google login and reports only non-sensitive expiry/rotation information.
-11. [ ] To exercise automatic renewal, wait until the displayed access-token expiry is within 60 seconds, then run `php bin/check-token.php`. Confirm it reports automatic refresh and never prints a token. It does not call the Drive API.
-12. [ ] For denial, revoke/remove the previous local test grant, run authorization again and deny on Google's consent page. Confirm the CLI exits with an access-denied message and does not store a new token.
-13. [ ] For cancellation, ensure no previous local authorization remains, start authorization, then press Ctrl+C while polling. Confirm the command exits with cancellation status and no token file is created.
-14. [ ] For device-code expiry, start a fresh authorization and do not approve it. Wait past the `Code expires in` duration displayed by the CLI. Confirm polling stops with an expired-code message and no token data is stored.
-15. [ ] Authorize once more, run `php bin/revoke.php`, and type `revoke`. Confirm remote revocation acceptance and local token deletion are reported separately; then confirm `php bin/status.php` reports no local authorization. Verify the app connection in [Google Account Security](https://myaccount.google.com/connections) if needed.
-16. [ ] Repeat account/audience checks with a dedicated Workspace test account only if available; record any `org_internal` or `admin_policy_enforced` behavior. Do not use production Drive data.
+2. [x] For External / Testing, add the exact browser authorization account under Google Auth Platform > Audience > Test users. Confirm the browser uses that account. The owner reported that this resolved Google's testing-only 403 `access_denied` page.
+3. [x] In Google Auth Platform > Clients, use the **TVs and Limited Input devices** client. The reported device authorization completed with this client; do not substitute another client type or flow.
+4. [ ] Configure local credentials from `.env.example`; run `chmod 600 .env` and `chmod 700 data`; keep the default ignored `data/tokens.json` path if its parent directories are not group/world writable, or choose a dedicated absolute `tokens.json` outside the repository in a PHP-user-owned `0700` directory with safe parent permissions.
+5. [x] Run `php bin/authorize.php` (the owner used Docker Compose). Confirm Google returns a verification URL, user code, expiry and interval, and that the CLI displays the URL/user code as returned without displaying the device code.
+6. [x] Open the URL on a separate browser device, enter the case-sensitive code, sign into the allowlisted account, inspect consent, and grant only `drive.file`.
+7. [x] Confirm authorization finishes and reports access-token and refresh-token receipt. The owner reported both; token values are not recorded or shared.
+8. [x] Run `php bin/status.php` in a separate Docker Compose invocation. The owner confirmed local authorized state, unexpired access-token metadata, refresh-token availability and the reported `drive.file` scope. This is not a Drive API connection test.
+9. [x] Exit the authorization process, start a separate process/container and run `php bin/status.php` again. The reported status run confirmed that local token metadata persisted across invocations.
+10. [ ] Temporarily change only the configured Client ID to another syntactically valid value, run `php bin/status.php`, `php bin/check-token.php` and `php bin/refresh.php`, then restore the original ID. Status must require reauthorization and token acquisition/refresh must fail before using the stored authorization.
+11. [ ] Run `php bin/refresh.php` while the test account is still authorized. Confirm it refreshes without another Google login and reports only non-sensitive expiry/rotation information.
+12. [ ] To exercise automatic renewal, wait until the displayed access-token expiry is within 60 seconds, then run `php bin/check-token.php`. Confirm it reports automatic refresh and never prints a token. It does not call the Drive API.
+13. [ ] For denial, revoke/remove the previous local test grant, run authorization again and deny on Google's consent page. Confirm the CLI exits with an access-denied message and does not store a new token.
+14. [ ] For cancellation, ensure no previous local authorization remains, start authorization, then press Ctrl+C while polling. Confirm the command exits with cancellation status and no token file is created.
+15. [ ] For device-code expiry, start a fresh authorization and do not approve it. Wait past the `Code expires in` duration displayed by the CLI. Confirm polling stops with an expired-code message and no token data is stored.
+16. [ ] Authorize once more, run `php bin/revoke.php`, and type `revoke`. Confirm remote revocation acceptance and local token deletion are reported separately; then confirm `php bin/status.php` reports no local authorization. Verify the app connection in [Google Account Security](https://myaccount.google.com/connections) if needed.
+17. [ ] Repeat account/audience checks with a dedicated Workspace test account only if available; record any `org_internal` or `admin_policy_enforced` behavior. Do not use production Drive data.
 
 If revocation fails, the CLI still deletes local tokens and exits nonzero. Use Google's account connections page to remove consent and record that remote revocation was not confirmed. External Testing Drive grants expire after seven days; that short lifetime is expected and should not be reported as durable authorization.
 
 ## 11. Remaining blockers and Phase 2 requirements
 
-Phase 1 manual validation is pending. Before treating it as validated, the repository owner must complete the checklist above and record actual test account type/audience and results without sharing credentials. Google's policy suitability for an OPNsense appliance and BYOC source distribution remains unresolved; technical success is not policy approval.
+Phase 1 manual validation is partial: one External / Testing authorization, token acquisition, local persistence and a separate status invocation have succeeded according to the repository owner. Explicit refresh, automatic refresh, revocation, denial, cancellation, expiry, Workspace behavior and the remaining checklist are still pending. The automated mock suite and full PHP syntax checks also remain unreported. Before treating Phase 1 as validated, complete those checks and record non-sensitive audience/account-type results. Google's policy suitability for an OPNsense appliance and BYOC source distribution remains unresolved; technical success is not policy approval.
 
 Phase 2 requires separate explicit user authorization. Its scope may validate refresh/persistence/revocation more broadly and then Drive API v3 operations with a synthetic file/folder under `drive.file`, including app-owned folder, list/download/delete semantics and consumer plus Workspace behavior. It must not integrate the code into the OPNsense plugin, use production configuration, or claim compatibility until the actual supported OPNsense PHP/FreeBSD/build matrix is established.
 

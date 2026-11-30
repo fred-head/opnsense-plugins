@@ -30,6 +30,7 @@ Use a dedicated test project and account for the manual test. Do not use product
    - **External / Testing** is limited to listed test users (Google currently documents up to 100). Drive authorizations expire after seven days, including refresh tokens. This is useful for a short PoC, not a durable setup.
    - **External / In production** is available to Google accounts generally. Google may require verification depending on the app's scopes and branding. Do not assume that verification is universally unnecessary.
    - **Internal** is for accounts in the project's Google Cloud organization. Workspace administrator policy can still block the client or scope.
+   - For **External / Testing**, add the exact Google account that will complete authorization under **Audience > Test users** before starting the CLI. In the browser, sign in with that same account. If it is not allowlisted, Google can stop the browser flow with a 403 saying that the app is in testing and only approved testers may access it. After adding the account, start a fresh CLI authorization and use its new user code.
 5. If Console asks you to configure **Data Access**, add only `https://www.googleapis.com/auth/drive.file`. This PoC itself sends exactly that scope. Do not add broad Drive scopes.
 6. In **Clients**, select **Create client** and choose **TVs and Limited Input devices**. Copy the resulting Client ID and Client Secret. Do not choose a Web, Desktop, or other client type as a fallback. If the required client type is unavailable for your project/audience, stop and investigate the current Google setup; this PoC does not switch OAuth flows.
 
@@ -112,6 +113,7 @@ The image uses the official `php:8.3-cli-bookworm` image and the cURL extension;
 | Missing/invalid client ID or secret | Check the Client ID and Secret in Google Auth Platform > Clients. Keep them paired and use the `TVs and Limited Input devices` client. |
 | `invalid_client` | Verify the client ID/secret and client type. Do not substitute another OAuth flow. |
 | `invalid_scope` or scope mismatch | Enable Drive API, configure only `drive.file`, and make sure no other scope was added to the application. The PoC will not fall back to full Drive access. |
+| Google browser page says the app is in testing and only approved testers may access it (403 `access_denied`) | In the Google Cloud project that owns the configured Client ID, add the exact browser account under **Google Auth Platform > Audience > Test users**. Confirm the browser selected that account, then rerun `php bin/authorize.php` and use the newly displayed code. This is an audience/test-user setting; do not change the OAuth flow or broaden the scope. |
 | `access_denied` | The user denied consent. Run authorization again when ready. |
 | `org_internal` | The project is restricted to its Cloud organization; use an account in the intended audience or configure the correct project. |
 | `admin_policy_enforced` | Ask the Google Workspace administrator to allow the OAuth client/scope. |
@@ -130,7 +132,7 @@ Phase 1 covers OAuth authentication, token storage, refresh and revocation only.
 
 Google's published device-flow documentation names devices such as TVs, consoles and printers; it does not specifically approve a remote-WebGUI-administered firewall or this BYOC distribution model. The OPNsense policy fit, available client/audience combinations, and any verification or branding requirements remain open. Technical endpoint support is not policy approval.
 
-For test steps and Phase 1.1 offline verification status, see [the Phase 1 implementation report](../../../docs/11-phase-1-implementation-report.md) and [the Phase 1.1 hardening report](../../../docs/12-phase-1-1-review-and-hardening.md). Google sources were checked 2026-11-30; revisit them before relying on current Console labels or policy:
+The repository owner reported a successful External / Testing device authorization on 2026-11-30 after adding the authorizing account to **Audience > Test users**. A separate Docker Compose status run confirmed that local token metadata persisted and showed the expected scope; status is not a remote Drive/API check. The documented manual checklist records exactly which lifecycle checks remain. For test steps and Phase 1.1 offline verification status, see [the Phase 1 implementation report](../../../docs/11-phase-1-implementation-report.md) and [the Phase 1.1 hardening report](../../../docs/12-phase-1-1-review-and-hardening.md). Google sources were checked 2026-11-30; revisit them before relying on current Console labels or policy:
 
 - [TV and limited-input device flow](https://developers.google.com/identity/protocols/oauth2/limited-input-device)
 - [Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)

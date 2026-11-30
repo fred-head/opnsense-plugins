@@ -68,7 +68,7 @@ The device authorization interval is the lower bound. A transport timeout double
 | `docker compose build` | **Blocked:** Buildx could not write `/home/fredmin/.docker/buildx/activity/...` because that path is read-only in the managed sandbox. Earlier Docker Engine inspection also reported permission denied for `/var/run/docker.sock`. No attempt was made to bypass either restriction. |
 | `git diff --check` | **Passed:** no whitespace errors in the current diff. |
 | Synthetic Git ignore checks | **Passed:** `git check-ignore` excluded `.env`, `data/tokens.json`, `data/credentials.json`, synthetic `.lock`, `.tmp`, and `.tmp.*` names. `git check-ignore --no-index -q .env.example` returned 1 (not ignored), and `git ls-files` confirmed `.env.example` is tracked. |
-| Live Google OAuth | **Not performed:** no credentials were requested or used; manual owner testing remains required. |
+| Live Google OAuth | **Not performed during this review:** no credentials were requested or used. The repository owner later reported a successful authorization; see the follow-up below and [the Phase 1 implementation report](11-phase-1-implementation-report.md). |
 | Original plugin source | **Unchanged:** all source changes are under `poc/`; no Drive operations or OPNsense integration were added. |
 
 ## Remaining limitations and readiness
@@ -82,7 +82,11 @@ The device authorization interval is the lower bound. A transport timeout double
 
 **Additional implementation constraint:** Accurate effective-UID comparison makes the PHP POSIX extension a runtime requirement for token storage. The official PHP CLI image is expected to include it, but the Docker image was not built here; the owner must confirm `posix` appears in `php -m`.
 
-**Manual Google integration readiness: CONDITIONAL GO.** The focused source changes and offline test cases are authored, but live testing should wait until all 42 tests pass, all 14 PHP files pass lint, and whitespace/secret-ignore checks are repeated in an environment with PHP. Docker verification is optional if the owner cannot provide a usable Docker environment. This is not a claim of successful Google authentication.
+**Manual Google integration readiness at the time of this review: CONDITIONAL GO.** The focused source changes and offline test cases are authored, but the review had not yet observed live authentication. The owner later reported the partial live result below. Automated tests and full PHP syntax verification remain outstanding.
+
+### Owner live follow-up (2026-11-30)
+
+After this review, the owner reported that an External / Testing project initially showed Google's testing-only 403 `access_denied` page. Adding the browser account to **Google Auth Platform > Audience > Test users** allowed a fresh device authorization to complete. Docker Compose output confirmed receipt of access and refresh tokens and owner-only local storage; a separate status invocation showed persisted local authorization metadata and `drive.file`. The owner did not provide credentials or token values. This validates only the initial authorization and local status path for one test setup; explicit refresh, automatic refresh, revocation and error-path checks remain pending. The [Phase 1 implementation report](11-phase-1-implementation-report.md) tracks the checklist.
 
 ## Owner verification commands
 

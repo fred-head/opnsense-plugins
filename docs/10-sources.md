@@ -63,4 +63,4 @@ Only architecture and documentation patterns were reviewed. No Home Assistant so
 - OPNsense and Home Assistant `master`/`dev` URLs are mutable. The local repository findings remain pinned to `cf017afb5370bb4a2d764754ac1c2d78430dff75`; externally fetched current core/source results are cited for context and may differ from that commit's runtime.
 - GitHub PR state and changes are not part of local plugin source. PR #5974, #5341 and #5342 are proposals and their status can change.
 - Google's source documents platform behavior and policy requirements but does not grant a product-specific approval to this project.
-- No live OAuth request, Google Cloud Console interaction, Drive API test, build, lint or package command was performed during this research.
+- During the initial research, no live OAuth request or Google Cloud Console interaction was performed. On 2026-11-30 the repository owner later reported a successful External / Testing device authorization after adding the browser account to Test users, plus a separate status/persistence check. No Drive API test or OPNsense build/lint/package command has been reported.

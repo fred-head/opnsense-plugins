@@ -1,6 +1,6 @@
 # Testing strategy
 
-Phase 0 defined the test strategy below. Phase 1 includes a lightweight fake HTTP transport and standalone PHP test runner; Phase 1.1 adds command-orchestration, storage-path and retry-boundary regression cases. PHP remains unavailable and Docker cannot access its daemon in the current environment. The original Phase 1 results are preserved in [the implementation report](11-phase-1-implementation-report.md); current Phase 1.1 verification is in [the hardening report](12-phase-1-1-review-and-hardening.md). No live Google OAuth request was made.
+Phase 0 defined the test strategy below. Phase 1 includes a lightweight fake HTTP transport and standalone PHP test runner; Phase 1.1 adds command-orchestration, storage-path and retry-boundary regression cases. The owner reports one successful live Device Authorization Flow and a later status command in Docker; automated tests and full PHP syntax checks have not been reported as run. The original Phase 1 results are preserved in [the implementation report](11-phase-1-implementation-report.md); current Phase 1.1 environment results are in [the hardening report](12-phase-1-1-review-and-hardening.md).
 
 ## 1. Static and unit tests
 
@@ -21,7 +21,7 @@ Phase 1 does not test Drive API file operations, OPNsense package/style targets,
 
 ## 2. Device authorization integration tests
 
-Use an isolated test Google Cloud project and a dedicated test account. Test the documented device client type and one scope (`drive.file`) against the real Google endpoints. Record the Cloud project audience/publishing state and account type.
+Use an isolated test Google Cloud project and a dedicated test account. Test the documented device client type and one scope (`drive.file`) against the real Google endpoints. Record the Cloud project audience/publishing state and account type. For **External / Testing**, add the exact account used in the browser under **Google Auth Platform > Audience > Test users**; confirm the browser selects that account. The owner reports that a missing test-user entry caused Google's testing-only 403 `access_denied` page, and adding the account allowed a fresh device flow to succeed. See the [Phase 1 implementation report](11-phase-1-implementation-report.md) for verified and pending checklist items.
 
 - Start, display correct returned code/URL, authorize, deny, cancel, expire and restart the flow.
 - Confirm actual token grant scope and refresh-token persistence.
@@ -91,4 +91,4 @@ A production trial is a later explicit phase. It requires successful lab/regress
 
 ## Phase 1 live integration status
 
-The owner must run the dedicated-project checklist in [the Phase 1 implementation report](11-phase-1-implementation-report.md). A passing mock suite demonstrates code paths and token handling under fixtures; it does not establish that Google accepts a particular BYOC client/audience combination or that an OPNsense appliance qualifies under Google's limited-input policies. Do not proceed to Phase 2 Drive operations or OPNsense integration before the user authorizes that phase.
+The owner has completed an initial External / Testing authorization, token acquisition and local status/persistence check. The remaining dedicated-project checklist is in [the Phase 1 implementation report](11-phase-1-implementation-report.md). A passing mock suite demonstrates code paths and token handling under fixtures; it does not establish that Google accepts every BYOC client/audience combination or that an OPNsense appliance qualifies under Google's limited-input policies. Do not proceed to Phase 2 Drive operations or OPNsense integration before the user authorizes that phase.

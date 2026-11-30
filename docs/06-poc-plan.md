@@ -87,7 +87,7 @@ Commands should return nonzero exit codes for failed authorization/API/integrity
 
 ## Phase 1 status
 
-Phase 1.1 adds regression cases for findings F01–F07, but PHP syntax checks and automated execution remain pending because PHP is absent and Docker cannot access its daemon. Actual results and rerun commands are recorded in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md); the original Phase 1 environment results remain in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google authentication has been performed. Manual validation remains required, and Phase 2 must not start without separate authorization.
+Phase 1.1 adds regression cases for findings F01–F07, but PHP syntax checks and automated execution remain pending because PHP is absent and Docker cannot access its daemon in the coding environment. The owner has since reported one successful External / Testing device authorization after adding the browser account to Audience > Test users, plus a separate status/persistence check. The remaining manual token-lifecycle validation is required; details and rerun commands are recorded in [the Phase 1 implementation report](11-phase-1-implementation-report.md) and [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md). Phase 2 must not start without separate authorization.
 
 ## Original Phase 0 implementation sequence
 
