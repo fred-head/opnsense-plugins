@@ -3,7 +3,8 @@
 require_once __DIR__ . '/_bootstrap.php';
 
 try {
-    $status = poc_token_manager()->status();
+    $clientId = GDriveBackup\OAuth\Config::configuredClientId(poc_root());
+    $status = poc_token_manager()->status($clientId);
     fwrite(STDOUT, "Google Drive authorization status\n");
     fwrite(STDOUT, "---------------------------------\n");
 
@@ -16,8 +17,10 @@ try {
     if ($status['state'] === 'reauthorization_required') {
         fwrite(STDOUT, "Authorization status: Reauthorization required\n");
         fwrite(STDOUT, "Stored reason: " . $status['reason'] . "\n");
-        fwrite(STDOUT, "Refresh token available: No\n");
-        fwrite(STDOUT, "Run php bin/authorize.php to connect again.\n");
+        fwrite(STDOUT, 'Refresh token available locally: ' . (!empty($status['refresh_token_available']) ? 'Yes, but it is not used with the current configuration' : 'No') . "\n");
+        fwrite(STDOUT, $status['reason'] === 'client_id_mismatch'
+            ? "The configured OAuth Client ID differs from the one that authorized these tokens. Restore the original Client ID or run php bin/authorize.php to connect again.\n"
+            : "Run php bin/authorize.php to connect again.\n");
         exit(0);
     }
 

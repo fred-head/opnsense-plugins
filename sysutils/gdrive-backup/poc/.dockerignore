@@ -1,7 +1,12 @@
 .git
 .env
+.env.*
+!.env.example
 data/*
 !data/.gitkeep
+tokens.json
+credentials.json
+*.lock
 *.log
 *.tmp
 *.tmp.*

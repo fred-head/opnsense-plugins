@@ -1,6 +1,6 @@
 # Open questions and blockers
 
-Status is as of 2026-11-30, after Phase 1 implementation. These questions remain open; manual live integration is needed before Phase 1 is considered validated. The next development phase still requires explicit authorization.
+Status is as of 2026-11-30, after Phase 1.1 source hardening. These questions remain open; runtime checks and manual live integration are still needed before Phase 1 is considered validated. The next development phase still requires explicit authorization.
 
 ## Policy and Google Cloud setup
 
@@ -46,4 +46,4 @@ Status is as of 2026-11-30, after Phase 1 implementation. These questions remain
 
 ## Phase status and blockers
 
-**Phase 1 implementation has no code blocker recorded.** The dedicated-project manual Google checklist is pending; no live OAuth request was made. Google policy suitability, BYOC client/audience availability, token lifetime configuration and actual OPNsense target PHP remain open. The sparse checkout is still restricted to `sysutils/gdrive-backup`; preserve it. Phase 2 must not start without explicit user authorization.
+**Phase 1.1 source changes are authored; runtime verification remains blocked in this environment.** PHP CLI is absent, and Docker Engine access is denied by the socket permissions. No Google OAuth request was made. The repository owner must run the mock suite and syntax checks before live testing. Google policy suitability, BYOC client/audience availability, token lifetime configuration, production token storage, POSIX extension availability on the eventual target, and actual OPNsense target PHP remain open. The sparse checkout is still restricted to `sysutils/gdrive-backup`; preserve it. Phase 2 must not start without explicit user authorization. Finding-level details are tracked in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md).

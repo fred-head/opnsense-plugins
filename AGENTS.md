@@ -7,8 +7,8 @@
 - Plugin: `sysutils/gdrive-backup/`.
 - Current experimental branch: `poc/gdrive-device-flow`.
 - Eventual upstream-compatible development branch: `feature/gdrive-device-flow`.
-- Standalone PHP CLI PoC: `sysutils/gdrive-backup/poc/` (Phase 1 implementation authorized and authored; automated execution and manual live Google validation are pending).
-- Current phase at this document's update: Phase 1 implementation and verification. The analyzed plugin revision is `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
+- Standalone PHP CLI PoC: `sysutils/gdrive-backup/poc/` (Phase 1.1 code hardening is authored; PHP/Docker runtime verification and manual live Google validation remain pending).
+- Current phase at this document's update: Phase 1.1 review and hardening. The analyzed plugin revision is `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
 - Project objective: extend the existing plugin with BYOC OAuth 2.0 Device Authorization Flow for personal and Workspace Google accounts while preserving service-account authentication and reusing Google Drive API v3, existing backup encryption, scheduling and retention where appropriate.
 - Architectural decisions: PHP first; OAuth Device Flow; user-provided OAuth credentials; `drive.file` least privilege; no centralized credentials, authentication server, redirect service or public OPNsense endpoint; keep dependencies low; do not remove service-account support.
 - Google policy suitability of a remote-WebGUI-administered firewall as a limited-input device is an open risk. Never describe technical endpoint support as policy approval.
@@ -49,6 +49,7 @@
 - Prefer secure defaults and fail safely. Encryption failure must not fall back to plaintext or upload an empty backup.
 - Bind WebGUI authorization actions to an authenticated administrator session and CSRF protection; never expose unauthenticated polling/status endpoints.
 - Protect persisted token data, serialize concurrent refresh operations and remove tokens on disconnect/revocation as documented.
+- In the standalone PoC, bind stored token records to the OAuth Client ID, validate token paths centrally, preserve permissions on existing directories, and make polling retries expiry- and cancellation-aware.
 
 ## Code quality
 

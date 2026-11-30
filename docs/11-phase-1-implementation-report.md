@@ -4,6 +4,8 @@
 **Branch:** `poc/gdrive-device-flow`
 **Phase state:** Implementation authored. Automated execution and live Google validation remain pending because PHP is not installed and the Docker socket is inaccessible in this environment. Phase 2 has not started.
 
+This document preserves the Phase 1 implementation snapshot and its original verification results. Phase 1.1 review changes and the current verification state are recorded separately in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md); historical results below have not been rewritten.
+
 ## 1. Summary
 
 The standalone PHP CLI PoC now implements Google's OAuth 2.0 Device Authorization Flow, local token storage, explicit and automatic refresh, local status, and remote revocation. It requests only `https://www.googleapis.com/auth/drive.file` and keeps the device code inside the flow component's process memory.
@@ -30,10 +32,12 @@ sysutils/gdrive-backup/poc/
 ├── data/
 │   └── .gitkeep
 ├── src/
+│   ├── AuthorizationCommand.php
 │   ├── Config.php
 │   ├── GoogleDeviceAuth.php
 │   ├── HttpClient.php
 │   ├── OAuthException.php
+│   ├── TokenStoragePath.php
 │   └── TokenManager.php
 └── tests/
     └── run.php
@@ -44,8 +48,10 @@ sysutils/gdrive-backup/poc/
 | Component | Responsibility |
 |---|---|
 | `src/Config.php` | Loads environment variables or a strict local `.env`, validates the Google client ID/secret, cURL/JSON availability, local token path and owner-only `.env` permissions. Defines the only permitted scope. |
+| `src/TokenStoragePath.php` | Shared token, lock and temporary path validation, repository exclusion, ownership and permission checks. |
 | `src/HttpClient.php` | Form-encoded HTTPS POST transport with fixed Google OAuth host validation, TLS verification, timeouts, no redirects, response-size cap and injectable fake transport. |
 | `src/GoogleDeviceAuth.php` | Requests a device/user code; validates URL, code, interval and expiry; keeps device code private in memory; polls with bounded retries; handles pending, `slow_down`, denial, expiry, malformed replies, scope errors and Workspace/client errors; requires a refresh token. |
+| `src/AuthorizationCommand.php` | Production CLI authorization orchestration, callback wiring, safe output, cancellation handling and token persistence. The same class is exercised by offline integration tests. |
 | `src/TokenManager.php` | Secure local token persistence, safe status summary, refresh-if-needed, forced refresh, refresh-token preservation/rotation, invalid-grant handling, and remote revoke plus local deletion. Uses a lock and atomic replacement. |
 | `src/OAuthException.php` | Safe error categories and messages that omit response bodies and credentials. |
 | `bin/authorize.php` | Interactive CLI instructions, returned URL/user code/expiry, bounded polling, cancellation and token storage. |
@@ -120,6 +126,8 @@ stateDiagram-v2
 
 ## 7. Tests and verification
 
+The count and results in this section are the historical Phase 1 baseline, recorded before Phase 1.1. The regression coverage and current environment check are summarized in the Phase 1.1 addendum below.
+
 The mocked suite currently contains **24 test cases** covering configuration validation, unsafe `.env` and token paths, device response parsing, exact scope, interval, pending/slow-down/expiry/denial/cancellation, missing refresh token, malformed and transient HTTP responses, invalid client/scope, bounded network retries, token expiry calculation, persisted state after constructing a new manager, token file permissions, automatic/forced refresh, refresh-token preservation/rotation, invalid grant, remote revoke success/failure, local deletion and response redaction. Some cases cover multiple invalid values. Fixtures use synthetic tokens only.
 
 | Check | Result |
@@ -132,6 +140,10 @@ The mocked suite currently contains **24 test cases** covering configuration val
 | Repository whitespace/delimiter checks | **Passed:** `git diff --check`; custom whitespace/newline scan across tracked and untracked files; balanced-delimiter lexical scan across all 12 PHP files. These are not substitutes for `php -l`. |
 
 The implementation is not test-verified until the PHP commands below pass in an environment with PHP and cURL. Docker remains optional; this environment's socket denial is not a Docker requirement in general.
+
+### Phase 1.1 addendum
+
+Phase 1.1 corrects the authorization orchestration call, centralizes token path validation, preserves existing directory modes, binds records to the authorizing Client ID, adds timeout backoff and expiry/cancellation checks at every poll boundary, and honors bounded `Retry-After` values. Legacy token records without a Client ID are treated as requiring reauthorization; remote revocation remains available. The `AuthorizationCommand` test invokes the production orchestration with fake HTTP and verifies safe output, exit codes and persistence. These regression cases were authored after the Phase 1 baseline above; they have not passed a PHP runtime yet. Exact environment results and finding statuses are in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md).
 
 ## 8. Known limitations
 
@@ -158,18 +170,20 @@ Run this only with a dedicated Google Cloud test project and account. Do not sen
 
 1. [ ] Create/select the test project, enable Google Drive API, configure Branding and Audience, and record audience, publishing state, account type and date.
 2. [ ] In Google Auth Platform > Clients, create **TVs and Limited Input devices**. If unavailable for the intended audience, stop; do not substitute another client type or flow.
-3. [ ] Configure local credentials from `.env.example`; run `chmod 600 .env`; verify the token path is a local test-only directory.
+3. [ ] Configure local credentials from `.env.example`; run `chmod 600 .env` and `chmod 700 data`; keep the default ignored `data/tokens.json` path if its parent directories are not group/world writable, or choose a dedicated absolute `tokens.json` outside the repository in a PHP-user-owned `0700` directory with safe parent permissions.
 4. [ ] Run `php bin/authorize.php`. Confirm Google returns a verification URL, user code, expiry and interval, and that the CLI displays the URL/user code as returned without displaying the device code.
 5. [ ] Open the URL on a separate browser device, enter the case-sensitive code, sign into the dedicated account, inspect consent, and grant only `drive.file`.
 6. [ ] Confirm authorization finishes and reports access-token and refresh-token receipt. Do not inspect/copy token values for sharing.
 7. [ ] Run `php bin/status.php`. Confirm local authorized state, expiry, refresh-token availability and scope metadata; note that this is not a Drive API connection test.
 8. [ ] Exit the process, start a new one and run `php bin/status.php` again. Confirm persisted local state remains available after process restart.
-9. [ ] Run `php bin/refresh.php` while the test account is still authorized. Confirm it refreshes without another Google login and reports only non-sensitive expiry/rotation information.
-10. [ ] To exercise automatic renewal, wait until the displayed access-token expiry is within 60 seconds, then run `php bin/check-token.php`. Confirm it reports automatic refresh and never prints a token. It does not call the Drive API.
-11. [ ] For denial, first revoke/remove the previous local test grant. Run authorization again and deny on Google's consent page. Confirm the CLI exits with an access-denied message and does not store a new token.
-12. [ ] For device-code expiry, start a fresh authorization and do not approve it. Wait past the `Code expires in` duration displayed by the CLI. Confirm polling stops with an expired-code message; start a new code for further tests.
-13. [ ] Authorize once more, run `php bin/revoke.php`, and type `revoke`. Confirm remote revocation acceptance and local token deletion are reported separately; then confirm `php bin/status.php` reports no local authorization. Verify the app connection in [Google Account Security](https://myaccount.google.com/connections) if needed.
-14. [ ] Repeat account/audience checks with a dedicated Workspace test account only if available; record any `org_internal` or `admin_policy_enforced` behavior. Do not use production Drive data.
+9. [ ] Temporarily change only the configured Client ID to another syntactically valid value, run `php bin/status.php`, `php bin/check-token.php` and `php bin/refresh.php`, then restore the original ID. Status must require reauthorization and token acquisition/refresh must fail before using the stored authorization.
+10. [ ] Run `php bin/refresh.php` while the test account is still authorized. Confirm it refreshes without another Google login and reports only non-sensitive expiry/rotation information.
+11. [ ] To exercise automatic renewal, wait until the displayed access-token expiry is within 60 seconds, then run `php bin/check-token.php`. Confirm it reports automatic refresh and never prints a token. It does not call the Drive API.
+12. [ ] For denial, revoke/remove the previous local test grant, run authorization again and deny on Google's consent page. Confirm the CLI exits with an access-denied message and does not store a new token.
+13. [ ] For cancellation, ensure no previous local authorization remains, start authorization, then press Ctrl+C while polling. Confirm the command exits with cancellation status and no token file is created.
+14. [ ] For device-code expiry, start a fresh authorization and do not approve it. Wait past the `Code expires in` duration displayed by the CLI. Confirm polling stops with an expired-code message and no token data is stored.
+15. [ ] Authorize once more, run `php bin/revoke.php`, and type `revoke`. Confirm remote revocation acceptance and local token deletion are reported separately; then confirm `php bin/status.php` reports no local authorization. Verify the app connection in [Google Account Security](https://myaccount.google.com/connections) if needed.
+16. [ ] Repeat account/audience checks with a dedicated Workspace test account only if available; record any `org_internal` or `admin_policy_enforced` behavior. Do not use production Drive data.
 
 If revocation fails, the CLI still deletes local tokens and exits nonzero. Use Google's account connections page to remove consent and record that remote revocation was not confirmed. External Testing Drive grants expire after seven days; that short lifetime is expected and should not be reported as durable authorization.
 

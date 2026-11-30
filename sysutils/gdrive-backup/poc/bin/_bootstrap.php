@@ -6,10 +6,12 @@ use GDriveBackup\OAuth\OAuthException;
 use GDriveBackup\OAuth\TokenManager;
 
 require_once __DIR__ . '/../src/OAuthException.php';
+require_once __DIR__ . '/../src/TokenStoragePath.php';
 require_once __DIR__ . '/../src/Config.php';
 require_once __DIR__ . '/../src/HttpClient.php';
 require_once __DIR__ . '/../src/GoogleDeviceAuth.php';
 require_once __DIR__ . '/../src/TokenManager.php';
+require_once __DIR__ . '/../src/AuthorizationCommand.php';
 
 function poc_root(): string
 {

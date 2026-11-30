@@ -1,6 +1,6 @@
 # Testing strategy
 
-Phase 0 defined the test strategy below. Phase 1 now includes a lightweight fake HTTP transport and a standalone PHP test runner. The host still lacks PHP and the sparse checkout omits shared `Mk/` build files; exact Phase 1 test and syntax results, including any container/runtime limitations, are recorded in [the implementation report](11-phase-1-implementation-report.md). No live Google OAuth request was made by the implementation.
+Phase 0 defined the test strategy below. Phase 1 includes a lightweight fake HTTP transport and standalone PHP test runner; Phase 1.1 adds command-orchestration, storage-path and retry-boundary regression cases. PHP remains unavailable and Docker cannot access its daemon in the current environment. The original Phase 1 results are preserved in [the implementation report](11-phase-1-implementation-report.md); current Phase 1.1 verification is in [the hardening report](12-phase-1-1-review-and-hardening.md). No live Google OAuth request was made.
 
 ## 1. Static and unit tests
 
@@ -15,7 +15,7 @@ Run in an environment with the full repository and the supported PHP versions:
 
 ### Phase 1 coverage
 
-`sysutils/gdrive-backup/poc/tests/run.php` uses synthetic fixtures and controllable clock/sleep callbacks. It covers configuration validation and permissions, device response parsing, exact requested scope, interval and expiry behavior, `authorization_pending`, `slow_down`, denial, missing refresh token, malformed responses, invalid client/scope, bounded network retries, token expiry metadata, owner-only persistence, automatic and forced refresh, refresh-token preservation and rotation, revoked refresh tokens, remote revocation success/failure, local token deletion, unexpected-scope rejection and error redaction. Tests do not need a Google account and must not print synthetic token values.
+`sysutils/gdrive-backup/poc/tests/run.php` uses synthetic fixtures and controllable clock/sleep callbacks. It covers configuration validation; path traversal, tracked paths, symlinks, ownership and permissions; production authorization CLI wiring, safe output and exit codes; device response parsing and the exact requested scope; pending, `slow_down`, denial, expiry and cancellation boundaries; timeout exponential backoff, HTTP 429/`Retry-After`, bounded retries; token expiry, client association and legacy records; atomic owner-only persistence; automatic and forced refresh; refresh-token preservation/rotation; revoked refresh tokens; remote revocation success/failure; local token deletion; malformed responses and error redaction. Tests do not need a Google account and must not print synthetic token values. They are authored but still require PHP execution.
 
 Phase 1 does not test Drive API file operations, OPNsense package/style targets, target PHP compatibility, concurrency across separate processes, a live Google grant or firewall integration. Those remain separate follow-up checks.
 

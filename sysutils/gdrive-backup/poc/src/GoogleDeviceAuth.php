@@ -47,7 +47,7 @@ final class GoogleDeviceAuth
                     'scope' => Config::DRIVE_SCOPE,
                 ]);
             } catch (OAuthException $error) {
-                if ($error->oauthError() === 'network_error' && $attempt < 2) {
+                if (in_array($error->oauthError(), ['network_error', 'network_timeout'], true) && $attempt < 2) {
                     $attempt++;
                     call_user_func($this->sleep, 2 ** $attempt);
                     continue;
@@ -96,25 +96,22 @@ final class GoogleDeviceAuth
     private function pollForAuthorization(Config $config, ?callable $onPending, ?callable $isCancelled): array
     {
         $interval = $this->deviceInterval;
+        $timeoutBackoff = $interval;
         $expiresAt = $this->deviceExpiresAt;
         $nextPollAt = call_user_func($this->now) + $interval;
         $requests = 0;
 
         while (true) {
             $this->waitUntil($nextPollAt, $expiresAt, $isCancelled);
-            if (call_user_func($this->now) >= $expiresAt) {
-                throw new OAuthException('The device code expired before authorization completed. Run authorize.php to start again.', 'expired_token');
-            }
-            if (++$requests > self::MAX_POLL_REQUESTS) {
-                throw new OAuthException('The safe polling limit was reached. Run authorize.php to start a new authorization.', 'poll_limit');
-            }
 
             $response = null;
             $retries = 0;
             while ($response === null) {
-                if ($isCancelled !== null && call_user_func($isCancelled)) {
-                    throw new OAuthException('Authorization cancelled. No tokens were stored.', 'cancelled');
+                $this->assertPollAllowed($expiresAt, $isCancelled);
+                if ($requests >= self::MAX_POLL_REQUESTS) {
+                    throw new OAuthException('The safe total polling request limit was reached. Run authorize.php to start a new authorization.', 'poll_limit');
                 }
+                $requests++;
                 try {
                     $response = $this->http->postForm(self::TOKEN_ENDPOINT, [
                         'client_id' => $config->clientId,
@@ -123,13 +120,17 @@ final class GoogleDeviceAuth
                         'grant_type' => self::DEVICE_GRANT,
                     ]);
                 } catch (OAuthException $error) {
-                    if ($error->oauthError() !== 'network_error' || $retries >= 2) {
+                    if (!in_array($error->oauthError(), ['network_error', 'network_timeout'], true) || $retries >= 2) {
                         throw new OAuthException(
                             'Google token polling failed after bounded retries. Check network access and run authorize.php again if needed.',
                             $error->oauthError()
                         );
                     }
                     $retries++;
+                    if ($error->oauthError() === 'network_timeout') {
+                        $timeoutBackoff = min(self::MAX_POLL_INTERVAL, max($interval, $timeoutBackoff * 2));
+                        $interval = max($interval, $timeoutBackoff);
+                    }
                     $this->waitUntil(call_user_func($this->now) + $interval, $expiresAt, $isCancelled);
                 }
 
@@ -138,11 +139,17 @@ final class GoogleDeviceAuth
                         throw new OAuthException('Google token polling returned a transient HTTP error after bounded retries.', 'transient_http_error', $response->status);
                     }
                     $retries++;
+                    if ($response->status === 429) {
+                        $interval = min(self::MAX_POLL_INTERVAL, $interval + 5);
+                        $timeoutBackoff = max($timeoutBackoff, $interval);
+                    }
+                    $delay = max($interval, $this->retryAfterSeconds($response));
                     $response = null;
-                    $this->waitUntil(call_user_func($this->now) + $interval, $expiresAt, $isCancelled);
+                    $this->waitUntil(call_user_func($this->now) + $delay, $expiresAt, $isCancelled);
                 }
             }
 
+            $this->assertPollAllowed($expiresAt, $isCancelled);
             $data = $this->decodeObject($response->body, 'token polling');
             $errorCode = $this->responseErrorCode($data);
             if ($response->status === 200 && $errorCode === '') {
@@ -157,12 +164,14 @@ final class GoogleDeviceAuth
             }
             if ($errorCode === 'slow_down') {
                 // RFC 8628 §3.5 requires adding at least five seconds for all later polls.
-                $interval += 5;
+                $interval = min(self::MAX_POLL_INTERVAL, $interval + 5);
+                $timeoutBackoff = max($timeoutBackoff, $interval);
                 $nextPollAt = call_user_func($this->now) + $interval;
                 continue;
             }
-            if ($errorCode === 'rate_limit_exceeded' && $retries < 2) {
-                $interval += 5;
+            if ($errorCode === 'rate_limit_exceeded') {
+                $interval = min(self::MAX_POLL_INTERVAL, $interval + 5);
+                $timeoutBackoff = max($timeoutBackoff, $interval);
                 $nextPollAt = call_user_func($this->now) + $interval;
                 continue;
             }
@@ -343,5 +352,31 @@ final class GoogleDeviceAuth
             }
             call_user_func($this->sleep, 1);
         }
+    }
+
+    private function assertPollAllowed(int $expiresAt, ?callable $isCancelled): void
+    {
+        if ($isCancelled !== null && call_user_func($isCancelled)) {
+            throw new OAuthException('Authorization cancelled. No tokens were stored.', 'cancelled');
+        }
+        if (call_user_func($this->now) >= $expiresAt) {
+            throw new OAuthException('The device code expired before authorization completed. Run authorize.php to start again.', 'expired_token');
+        }
+    }
+
+    private function retryAfterSeconds(HttpResponse $response): int
+    {
+        $value = $response->headers['retry-after'] ?? ($response->headers['Retry-After'] ?? null);
+        if (!is_string($value) || $value === '') {
+            return 0;
+        }
+        if (ctype_digit($value)) {
+            return min(self::MAX_POLL_INTERVAL, max(0, (int)$value));
+        }
+        $timestamp = strtotime($value);
+        if ($timestamp === false) {
+            return 0;
+        }
+        return min(self::MAX_POLL_INTERVAL, max(0, $timestamp - call_user_func($this->now)));
     }
 }

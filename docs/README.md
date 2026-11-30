@@ -6,7 +6,7 @@ This project evaluates an OAuth 2.0 Device Authorization Flow option for the exi
 
 - Analyzed repository revision: `cf017afb5370bb4a2d764754ac1c2d78430dff75`.
 - Working branch: `poc/gdrive-device-flow`.
-- Current phase: Phase 1 implementation is authored; automated execution and manual live Google integration validation are pending.
+- Current phase: Phase 1.1 code hardening and regression coverage are authored; PHP/Docker runtime verification and manual live Google integration validation are pending.
 - The standalone authentication/token lifecycle PoC is under `sysutils/gdrive-backup/poc/`. Existing OPNsense plugin source remains unchanged.
 - Google documents Device Authorization Flow for limited-input devices and lists `drive.file` as a supported scope. Whether the OPNsense appliance plus external browser workflow is an appropriate production use under Google's OAuth policies remains an open question pending practical validation and policy confirmation.
 
@@ -23,6 +23,7 @@ This project evaluates an OAuth 2.0 Device Authorization Flow option for the exi
 9. [Open questions](09-open-questions.md) — policy, scope, UI, storage and compatibility questions.
 10. [Sources](10-sources.md) — authoritative and community source register, checked 2026-11-30.
 11. [Phase 1 implementation report](11-phase-1-implementation-report.md) — implementation, test results, security decisions, manual integration checklist and Phase 2 gates.
+12. [Phase 1.1 review and hardening](12-phase-1-1-review-and-hardening.md) — independent findings F01–F08, code remediation, regression coverage and current verification status.
 
 ## Key architectural constraints
 
@@ -35,7 +36,7 @@ This project evaluates an OAuth 2.0 Device Authorization Flow option for the exi
 
 ## Phase status
 
-The mock test suite is authored, but PHP syntax checks and tests could not run because the host has no PHP and Docker socket access failed; details are in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google account or credentials were available to the implementation. Phase 1 is not fully complete or live-validated until automated checks and the owner's manual checklist pass. The OPNsense target PHP version remains unconfirmed because the sparse checkout does not include the shared build files defining `PLUGIN_PHP`.
+Phase 1.1 adds regression coverage and hardening, but PHP syntax checks and tests remain pending because PHP is absent and Docker cannot access its daemon in this environment; exact results are in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md). No live Google account or credentials were used. Phase 1 is not live-validated until offline checks and the owner's manual checklist pass. The OPNsense target PHP version remains unconfirmed because the sparse checkout does not include the shared build files defining `PLUGIN_PHP`.
 
 ## Evidence and traceability
 

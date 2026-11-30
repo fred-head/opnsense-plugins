@@ -13,6 +13,7 @@ COPY --chown=poc:poc bin/ /app/bin/
 COPY --chown=poc:poc tests/ /app/tests/
 COPY --chown=poc:poc data/ /app/data/
 COPY --chown=poc:poc README.md .env.example /app/
+RUN chmod 0700 /app/data
 
 USER poc
 CMD ["php", "bin/status.php"]

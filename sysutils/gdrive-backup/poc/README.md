@@ -10,7 +10,7 @@ Google describes this OAuth client for devices with no browser or limited input.
 
 For native execution:
 
-- PHP 8.3 CLI with the `curl` and `json` extensions (the same version used by the optional Docker image).
+- PHP 8.3 CLI with the `curl`, `json` and `posix` extensions (the same version used by the optional Docker image). POSIX support is used to verify token-directory and file ownership against the PHP process user.
 - Valid system CA certificates, DNS and outbound HTTPS access to `oauth2.googleapis.com`.
 - A Google account and a Google Cloud project that you control.
 
@@ -44,11 +44,14 @@ From this directory:
 ```sh
 cp .env.example .env
 chmod 600 .env
+chmod 700 data
 ```
 
 Edit `.env` and replace the two placeholder values. Keep the quotes, especially if a value contains `$` or `#`. The PHP CLI reads `.env` directly; shell-exporting the values is not required. You can alternatively set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `OAUTH_TOKEN_FILE` in the process environment. Never pass credentials as command-line arguments.
 
-The default token file is `data/tokens.json`. The PoC creates the data directory with mode `0700`, writes token data with mode `0600`, uses a lock file, and replaces the file atomically. The token file contains bearer and refresh tokens in plaintext protected by local filesystem permissions. This storage mechanism is for an isolated PoC; it is **not** an approved OPNsense production secret store.
+The default token file is `data/tokens.json`. Relative `OAUTH_TOKEN_FILE` values are restricted to that path. You may instead provide an absolute path outside the Git repository; it must be named `tokens.json` in a directory owned by the PHP user with mode `0700`. Path ancestors must not be group/world writable unless the sticky bit protects them (as on `/tmp`). The PoC creates missing directories with mode `0700`, writes token and lock files with mode `0600`, uses atomic replacement, and refuses symlinks, unsafe existing directories, tracked repository paths or unrecognized files. It never changes the permissions of an existing directory. The token file contains bearer and refresh tokens in plaintext protected by local filesystem permissions. This storage mechanism is for an isolated PoC; it is **not** an approved OPNsense production secret store.
+
+The `chmod 700 data` step is required because a normal Git checkout may create the directory with group/world access. The same host directory is mounted into Docker, so make it private before using either runtime.
 
 Do not add `.env`, token files, logs, or test credentials to Git. The repository ignores them. The example file contains placeholders only.
 
@@ -62,7 +65,7 @@ php bin/authorize.php
 
 The CLI prints Google's returned verification URL and user code. On a separate browser-capable device, open the URL, enter the case-sensitive code, sign in, review the requested `drive.file` permission, and authorize. Leave the CLI running while it polls. Press Ctrl+C to cancel; where PHP's `pcntl` extension is available, the CLI handles cancellation cleanly and stores no tokens.
 
-The implementation uses Google's returned polling interval and expiry. It handles pending and slow-down responses, denial, expiry, invalid client/scope, Workspace policy errors, malformed responses, HTTP failures and bounded network retries. On `slow_down`, it adds five seconds to the interval for later polls, as required by RFC 8628. It never prints or persists the device code.
+The implementation uses Google's returned polling interval and expiry. It handles pending and slow-down responses, denial, expiry, invalid client/scope, Workspace policy errors, malformed responses, HTTP failures and bounded network retries. On `slow_down`, it adds five seconds to the interval for later polls, as required by RFC 8628. Transport timeouts use exponential polling backoff; HTTP 429 increases the interval and honors a bounded `Retry-After` value. Expiry and cancellation are checked immediately before every poll, and the global poll cap includes retries. It never prints or persists the device code.
 
 The PoC requires both access and refresh tokens for a successful result. If Google omits the `scope` field, the requested scope is recorded as unconfirmed rather than being presented as independently verified. A response containing any different or broader scope is rejected and is not stored.
 
@@ -76,6 +79,7 @@ php bin/revoke.php
 ```
 
 - `status.php` shows local state, token expiration, refresh-token availability and scope metadata. It does not contact Google, so “authorized locally” is not a remotely validated connection.
+- Token records are associated with the configured OAuth Client ID. Changing it makes status require reauthorization and prevents an existing access token from being returned or refreshed. Earlier records without an association require reauthorization; the revoke command can still send their stored refresh token to Google's revocation endpoint. The Client Secret is never copied into the token record.
 - `check-token.php` returns an access token to the internal caller and automatically refreshes it when it is expired or within 60 seconds of expiry. It prints only whether refresh occurred and does not call the Drive API. This is the PoC's automatic refresh path for future consumers.
 - `refresh.php` forces a token-endpoint refresh, even when the current access token is not near expiry. It reports only expiration and whether a replacement refresh token was returned.
 - `revoke.php` asks you to type `revoke`, sends the refresh token to Google's revocation endpoint, then removes local token data. It reports remote revocation and local deletion separately. Google says revocation may affect all OAuth clients in the same Cloud project and may take time to take effect. Use a dedicated test project. If Google's request fails, local data is still removed; use [Google Account Security](https://myaccount.google.com/connections) to remove the app if needed.
@@ -88,6 +92,7 @@ Build the PHP CLI image and run tests:
 
 ```sh
 docker compose build
+chmod 700 data
 LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)" docker compose run --rm poc php tests/run.php
 ```
 
@@ -98,7 +103,7 @@ LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)" docker compose run --rm poc php bin/au
 LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)" docker compose run --rm poc php bin/status.php
 ```
 
-The image uses the official `php:8.3-cli-bookworm` image and the cURL extension. The container runs as the supplied local UID/GID, mounts source read-only and `data/` writable, has a read-only root filesystem and exposes no ports. Compose reads `.env` for the two OAuth values; do not bake credentials into the image. Native PHP remains supported.
+The image uses the official `php:8.3-cli-bookworm` image and the cURL extension; the base CLI image supplies the POSIX and JSON extensions. The container runs as the supplied local UID/GID, mounts source read-only and the private host `data/` directory at `/data`, has a read-only root filesystem and exposes no ports. Compose sets the token path to `/data/tokens.json`; do not bake credentials into the image. Native PHP remains supported.
 
 ## 7. Troubleshooting
 
@@ -115,6 +120,9 @@ The image uses the official `php:8.3-cli-bookworm` image and the cURL extension.
 | `.env` permission error | Run `chmod 600 .env` and confirm it is owned by the user running PHP. |
 | cURL/TLS/network error | Check outbound HTTPS/DNS, the system clock, CA certificates and PHP cURL. TLS certificate and hostname verification stay enabled. |
 | Token file permission error | Keep the file owner-only. The PoC refuses to read group/world-accessible token files. |
+| Token path or directory rejected | Use `data/tokens.json` or an absolute `tokens.json` outside the repository in a PHP-user-owned `0700` directory whose parents are not group/world writable (except sticky-bit directories such as `/tmp`). Existing directory permissions are preserved; fix them yourself with `chmod 700 <directory>` if appropriate. |
+| Client ID mismatch / reauthorization required | Restore the Client ID that authorized the stored tokens or run `php bin/authorize.php` with the intended client. The PoC will not reuse tokens with another OAuth client. |
+| Ownership cannot be verified | Enable PHP POSIX support and run the CLI as the owner of the private token directory. |
 
 ## 8. Scope and open policy question
 
@@ -122,7 +130,7 @@ Phase 1 covers OAuth authentication, token storage, refresh and revocation only.
 
 Google's published device-flow documentation names devices such as TVs, consoles and printers; it does not specifically approve a remote-WebGUI-administered firewall or this BYOC distribution model. The OPNsense policy fit, available client/audience combinations, and any verification or branding requirements remain open. Technical endpoint support is not policy approval.
 
-For test steps and completion status, see [the Phase 1 implementation report](../../../docs/11-phase-1-implementation-report.md). Google sources were checked 2026-11-30; revisit them before relying on current Console labels or policy:
+For test steps and Phase 1.1 offline verification status, see [the Phase 1 implementation report](../../../docs/11-phase-1-implementation-report.md) and [the Phase 1.1 hardening report](../../../docs/12-phase-1-1-review-and-hardening.md). Google sources were checked 2026-11-30; revisit them before relying on current Console labels or policy:
 
 - [TV and limited-input device flow](https://developers.google.com/identity/protocols/oauth2/limited-input-device)
 - [Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)

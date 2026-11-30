@@ -46,10 +46,12 @@ sysutils/gdrive-backup/poc/
 ├── data/
 │   └── .gitkeep
 ├── src/
+│   ├── AuthorizationCommand.php
 │   ├── Config.php
 │   ├── GoogleDeviceAuth.php
 │   ├── HttpClient.php
 │   ├── OAuthException.php
+│   ├── TokenStoragePath.php
 │   └── TokenManager.php
 └── tests/
     └── run.php
@@ -75,15 +77,17 @@ Commands should return nonzero exit codes for failed authorization/API/integrity
 
 - PHP uses 7.4-compatible syntax. The PoC Docker image uses the official PHP 8.3 CLI image. The actual `PLUGIN_PHP` target remains unknown in this sparse checkout; do not infer OPNsense compatibility from the PoC image.
 - The application requests exactly `drive.file`. A returned different scope is rejected; if the response omits `scope`, the requested scope is stored as unconfirmed.
-- Device authorization code stays in process memory and is not displayed or written to disk. Tokens are stored in `data/tokens.json` with a `0700` parent directory and `0600` file/lock permissions, atomic rename, and exclusive lock around state-changing refresh/revocation.
+- Device authorization code stays in process memory and is not displayed or written to disk. Tokens are stored in `data/tokens.json` by default. Relative storage is limited to that ignored file; an absolute location outside the repository is allowed only as `tokens.json` in a PHP-user-owned `0700` directory with safe ancestors. `TokenStoragePath` validates token, lock and temporary paths. Existing directories are never chmodded; newly created directories are `0700`, and token/lock files are `0600`.
+- Stored token records are bound to the authorizing OAuth Client ID, without persisting the Client Secret. A mismatched Client ID blocks token use and refresh. Legacy records without an association require reauthorization, while remote revocation remains available.
 - `.env` is the local BYOC configuration file and is required to be owner-readable only. `.env`, token files, logs and temporary files are Git-ignored and Docker build context exclusions are explicit.
-- cURL verifies TLS peer and hostname, uses HTTPS-only endpoint validation, 5-second connect and 20-second total timeouts, no redirects and a 64 KiB response cap. Transient retries are bounded.
+- cURL verifies TLS peer and hostname, uses HTTPS-only endpoint validation, 5-second connect and 20-second total timeouts, no redirects and a 64 KiB response cap. Poll retries are bounded; connection timeouts use exponential backoff, `slow_down` increases later intervals, 429 responses honor bounded `Retry-After`, and expiry/cancellation are checked before every request.
+- `AuthorizationCommand` owns the production CLI authorization orchestration; tests inject synthetic HTTP, clock and output callbacks into that same code path.
 - Token management includes forced refresh, refresh-if-needed, refresh-token preservation/rotation, revoked-token state, confirmation for revocation and distinct remote/local revocation outcomes.
 - This Phase 1 implementation contains no Drive API request, OPNsense integration, backup handling or production storage design.
 
 ## Phase 1 status
 
-Mock tests are authored, but neither they nor PHP syntax checks could run because PHP is absent and Docker socket access failed. Results and the required rerun commands are recorded in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google authentication has been performed. Manual validation remains required, and Phase 2 must not start without separate authorization.
+Phase 1.1 adds regression cases for findings F01–F07, but PHP syntax checks and automated execution remain pending because PHP is absent and Docker cannot access its daemon. Actual results and rerun commands are recorded in [the Phase 1.1 report](12-phase-1-1-review-and-hardening.md); the original Phase 1 environment results remain in [the Phase 1 report](11-phase-1-implementation-report.md). No live Google authentication has been performed. Manual validation remains required, and Phase 2 must not start without separate authorization.
 
 ## Original Phase 0 implementation sequence
 

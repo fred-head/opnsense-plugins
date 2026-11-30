@@ -9,8 +9,8 @@ services:
     environment:
       GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"
       GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
-      OAUTH_TOKEN_FILE: /app/data/tokens.json
+      OAUTH_TOKEN_FILE: /data/tokens.json
     volumes:
       - ./:/app:ro
-      - ./data:/app/data:rw
+      - ./data:/data:rw
     network_mode: bridge

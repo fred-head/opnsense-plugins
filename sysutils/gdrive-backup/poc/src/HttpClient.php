@@ -10,10 +10,14 @@ final class HttpResponse
     /** @var string */
     public $body;
 
-    public function __construct(int $status, string $body)
+    /** @var array<string,string> */
+    public $headers;
+
+    public function __construct(int $status, string $body, array $headers = [])
     {
         $this->status = $status;
         $this->body = $body;
+        $this->headers = $headers;
     }
 }
 
@@ -43,13 +47,16 @@ final class HttpClient
             try {
                 $response = call_user_func($this->transport, $url, $fields);
             } catch (\Throwable $error) {
+                if ($error instanceof OAuthException) {
+                    throw $error;
+                }
                 throw new OAuthException('Network request failed. Check DNS, connectivity, system time and TLS certificates.', 'network_error');
             }
             if ($response instanceof HttpResponse) {
                 return $response;
             }
             if (is_array($response) && isset($response['status'], $response['body'])) {
-                return new HttpResponse((int)$response['status'], (string)$response['body']);
+                return new HttpResponse((int)$response['status'], (string)$response['body'], $response['headers'] ?? []);
             }
             throw new OAuthException('The HTTP transport returned an invalid response.', 'invalid_transport_response');
         }
@@ -64,6 +71,7 @@ final class HttpClient
         }
         $body = '';
         $tooLarge = false;
+        $headers = [];
         curl_setopt_array($curl, [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => http_build_query($fields, '', '&', PHP_QUERY_RFC3986),
@@ -75,6 +83,16 @@ final class HttpClient
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$headers): int {
+                $separator = strpos($line, ':');
+                if ($separator !== false) {
+                    $name = strtolower(trim(substr($line, 0, $separator)));
+                    if ($name === 'retry-after') {
+                        $headers[$name] = trim(substr($line, $separator + 1));
+                    }
+                }
+                return strlen($line);
+            },
             CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge): int {
                 if (strlen($body) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
                     $tooLarge = true;
@@ -94,12 +112,15 @@ final class HttpClient
             if ($tooLarge) {
                 throw new OAuthException('Google returned an oversized response. No response content was retained.', 'response_too_large');
             }
+            $category = $curlError === CURLE_OPERATION_TIMEDOUT ? 'network_timeout' : 'network_error';
             throw new OAuthException(
-                'Network request failed (transport error ' . $curlError . '). Check DNS, connectivity, system time and TLS certificates.',
-                'network_error'
+                $category === 'network_timeout'
+                    ? 'The HTTPS request timed out. Check connectivity and try again.'
+                    : 'Network request failed (transport error ' . $curlError . '). Check DNS, connectivity, system time and TLS certificates.',
+                $category
             );
         }
 
-        return new HttpResponse($status, $body);
+        return new HttpResponse($status, $body, $headers);
     }
 }

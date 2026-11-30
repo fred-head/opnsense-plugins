@@ -21,16 +21,21 @@ final class TokenManager
     /** @var callable */
     private $sleep;
 
-    public function __construct(string $tokenFile, HttpClient $http, ?callable $now = null, ?callable $sleep = null)
+    /** @var string */
+    private $projectRoot;
+
+    public function __construct(string $tokenFile, HttpClient $http, ?callable $now = null, ?callable $sleep = null, ?string $projectRoot = null)
     {
-        $this->tokenFile = $tokenFile;
+        $this->projectRoot = $projectRoot ?? dirname(__DIR__);
+        $this->tokenFile = TokenStoragePath::prepare($tokenFile, $this->projectRoot);
         $this->http = $http;
         $this->now = $now ?? static function (): int { return time(); };
         $this->sleep = $sleep ?? static function (int $seconds): void { sleep($seconds); };
     }
 
-    public function saveAuthorization(array $tokens): void
+    public function saveAuthorization(array $tokens, string $clientId): void
     {
+        Config::validateClientId($clientId);
         $accessToken = $tokens['access_token'] ?? null;
         $refreshToken = $tokens['refresh_token'] ?? null;
         $expiresAt = $tokens['expires_at'] ?? null;
@@ -52,6 +57,7 @@ final class TokenManager
 
         $record = [
             'state' => 'authorized',
+            'client_id' => $clientId,
             'access_token' => $accessToken,
             'refresh_token' => $refreshToken,
             'token_type' => 'Bearer',
@@ -67,8 +73,11 @@ final class TokenManager
     }
 
     /** Safe local summary; this method never returns access or refresh tokens. */
-    public function status(): array
+    public function status(?string $clientId = null): array
     {
+        if ($clientId !== null) {
+            Config::validateClientId($clientId);
+        }
         $record = $this->readRecord();
         if ($record === null) {
             return ['state' => 'not_authorized'];
@@ -77,10 +86,36 @@ final class TokenManager
             return [
                 'state' => 'reauthorization_required',
                 'reason' => ($record['reason'] ?? '') === 'refresh_token_invalid' ? 'refresh_token_invalid' : 'invalid_credentials',
+                'refresh_token_available' => $this->validTokenValue($record['refresh_token'] ?? null),
                 'updated_at' => (int)($record['updated_at'] ?? 0),
             ];
         }
         $record = $this->validateAuthorizedRecord($record);
+        if (!isset($record['client_id']) || !is_string($record['client_id'])
+            || !preg_match('/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/D', $record['client_id'])) {
+            return [
+                'state' => 'reauthorization_required',
+                'reason' => 'client_id_unknown',
+                'refresh_token_available' => $this->validTokenValue($record['refresh_token'] ?? null),
+                'updated_at' => (int)($record['updated_at'] ?? 0),
+            ];
+        }
+        if ($clientId === null) {
+            return [
+                'state' => 'reauthorization_required',
+                'reason' => 'client_id_unconfigured',
+                'refresh_token_available' => $this->validTokenValue($record['refresh_token'] ?? null),
+                'updated_at' => (int)($record['updated_at'] ?? 0),
+            ];
+        }
+        if (!hash_equals((string)$record['client_id'], $clientId)) {
+            return [
+                'state' => 'reauthorization_required',
+                'reason' => 'client_id_mismatch',
+                'refresh_token_available' => $this->validTokenValue($record['refresh_token'] ?? null),
+                'updated_at' => (int)($record['updated_at'] ?? 0),
+            ];
+        }
 
         $expiresAt = (int)($record['expires_at'] ?? 0);
         $now = call_user_func($this->now);
@@ -104,6 +139,7 @@ final class TokenManager
     {
         return $this->withLock(function () use ($clientId, $clientSecret): array {
             $record = $this->requireAuthorizedRecord();
+            $this->assertClientAssociation($record, $clientId);
             if ((int)$record['expires_at'] > call_user_func($this->now) + self::REFRESH_EARLY_SECONDS) {
                 return [
                     'access_token' => $record['access_token'],
@@ -125,6 +161,7 @@ final class TokenManager
     {
         return $this->withLock(function () use ($clientId, $clientSecret): array {
             $record = $this->requireAuthorizedRecord();
+            $this->assertClientAssociation($record, $clientId);
             $record = $this->refreshLocked($record, $clientId, $clientSecret);
             return [
                 'expires_at' => (int)$record['expires_at'],
@@ -159,9 +196,7 @@ final class TokenManager
                 }
             }
 
-            if (is_link($this->tokenFile)) {
-                throw new OAuthException('The token path is a symbolic link; local token data was not removed.', 'unsafe_token_path');
-            }
+            $this->validateStoragePath();
             if (is_file($this->tokenFile) && !@unlink($this->tokenFile)) {
                 $remoteMessage = $remoteRevoked === true
                     ? 'Google accepted remote revocation, but the local token file could not be removed.'
@@ -191,7 +226,7 @@ final class TokenManager
                     'refresh_token' => $record['refresh_token'],
                 ]);
             } catch (OAuthException $error) {
-                if ($error->oauthError() === 'network_error' && $attempt < 2) {
+                if (in_array($error->oauthError(), ['network_error', 'network_timeout'], true) && $attempt < 2) {
                     $attempt++;
                     call_user_func($this->sleep, 2 ** $attempt);
                     continue;
@@ -249,6 +284,7 @@ final class TokenManager
 
             $updated = [
                 'state' => 'authorized',
+                'client_id' => $record['client_id'],
                 'access_token' => $accessToken,
                 'refresh_token' => $rotated ? $replacementRefresh : $record['refresh_token'],
                 'token_type' => 'Bearer',
@@ -275,6 +311,17 @@ final class TokenManager
         return $this->validateAuthorizedRecord($record);
     }
 
+    private function assertClientAssociation(array $record, string $clientId): void
+    {
+        Config::validateClientId($clientId);
+        if (!isset($record['client_id']) || !is_string($record['client_id']) || $record['client_id'] === '') {
+            throw new OAuthException('Stored tokens have no OAuth Client ID association. Reauthorize with php bin/authorize.php before using or refreshing them.', 'client_id_unknown');
+        }
+        if (!hash_equals($record['client_id'], $clientId)) {
+            throw new OAuthException('The configured OAuth Client ID differs from the one that authorized these tokens. Reauthorize with php bin/authorize.php.', 'client_id_mismatch');
+        }
+    }
+
     private function validateAuthorizedRecord(array $record): array
     {
         if (($record['state'] ?? '') !== 'authorized'
@@ -299,17 +346,12 @@ final class TokenManager
 
     private function readRecord(): ?array
     {
+        $this->validateStoragePath();
         clearstatcache(true, $this->tokenFile);
-        if (is_link($this->tokenFile)) {
-            throw new OAuthException('The token path is a symbolic link. Move the token file to a regular local file.', 'unsafe_token_path');
-        }
         if (!is_file($this->tokenFile)) {
             return null;
         }
-        $permissions = fileperms($this->tokenFile);
-        if ($permissions === false || ($permissions & 0077) !== 0) {
-            throw new OAuthException('The token file is not owner-only. Run: chmod 600 ' . basename($this->tokenFile), 'unsafe_token_permissions');
-        }
+        TokenStoragePath::validatePrivateFile($this->tokenFile, 'token file', $this->projectRoot);
         $contents = file_get_contents($this->tokenFile);
         if ($contents === false) {
             throw new OAuthException('Cannot read the local token file. Check its owner and permissions.', 'token_read_failed');
@@ -327,18 +369,21 @@ final class TokenManager
 
     private function writeRecord(array $record): void
     {
+        $this->validateStoragePath();
         $directory = dirname($this->tokenFile);
-        if (is_link($directory)) {
-            throw new OAuthException('The token directory is a symbolic link. Choose a regular local directory.', 'unsafe_token_path');
-        }
-        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new OAuthException('Cannot create the token directory. Check its parent directory permissions.', 'token_write_failed');
-        }
-        if (!@chmod($directory, 0700)) {
-            throw new OAuthException('Cannot restrict token directory permissions to owner-only.', 'token_write_failed');
-        }
-        if (is_link($this->tokenFile)) {
-            throw new OAuthException('The token path is a symbolic link. Choose a regular local file.', 'unsafe_token_path');
+        if (file_exists($this->tokenFile)) {
+            $existing = $this->readRecord();
+            $existingState = is_array($existing) ? ($existing['state'] ?? '') : '';
+            if ($existingState === 'authorized') {
+                $this->validateAuthorizedRecord($existing);
+            } elseif ($existingState === 'reauthorization_required') {
+                if (($existing['reason'] ?? '') !== 'refresh_token_invalid'
+                    || isset($existing['access_token']) || isset($existing['refresh_token'])) {
+                    throw new OAuthException('Refusing to overwrite an unrecognized file at the token path. Move it and retry.', 'invalid_token_file');
+                }
+            } else {
+                throw new OAuthException('Refusing to overwrite an unrecognized file at the token path. Move it and retry.', 'invalid_token_file');
+            }
         }
 
         try {
@@ -380,33 +425,50 @@ final class TokenManager
         }
         clearstatcache(true, $temporary);
         clearstatcache(true, $this->tokenFile);
-        @chmod($this->tokenFile, 0600);
+        TokenStoragePath::validatePrivateFile($this->tokenFile, 'token file', $this->projectRoot);
     }
 
     private function withLock(callable $callback)
     {
+        $this->validateStoragePath();
         $directory = dirname($this->tokenFile);
-        if (is_link($directory)) {
-            throw new OAuthException('The token directory is a symbolic link. Choose a regular local directory.', 'unsafe_token_path');
-        }
-        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new OAuthException('Cannot create the token directory. Check its parent directory permissions.', 'token_write_failed');
-        }
-        if (!@chmod($directory, 0700)) {
-            throw new OAuthException('Cannot restrict token directory permissions to owner-only.', 'token_write_failed');
-        }
         $lockPath = $this->tokenFile . '.lock';
         if (is_link($lockPath)) {
             throw new OAuthException('The token lock path is a symbolic link. Remove it and try again.', 'unsafe_token_path');
         }
-        $lock = @fopen($lockPath, 'c');
+        if (file_exists($lockPath)) {
+            TokenStoragePath::validatePrivateFile($lockPath, 'token lock file', $this->projectRoot);
+        }
+        $createdLock = false;
+        if (!file_exists($lockPath)) {
+            $previousUmask = umask(0077);
+            try {
+                $lock = @fopen($lockPath, 'x');
+                $createdLock = $lock !== false;
+            } finally {
+                umask($previousUmask);
+            }
+            if ($lock === false && file_exists($lockPath)) {
+                TokenStoragePath::validatePrivateFile($lockPath, 'token lock file', $this->projectRoot);
+                $lock = @fopen($lockPath, 'c');
+            }
+        } else {
+            $lock = @fopen($lockPath, 'c');
+        }
         if ($lock === false) {
             throw new OAuthException('Cannot open the local token lock. Check directory permissions.', 'token_lock_failed');
         }
-        if (!@chmod($lockPath, 0600)) {
+        if ($createdLock && !@chmod($lockPath, 0600)) {
             fclose($lock);
-            throw new OAuthException('Cannot restrict token lock permissions to owner-only.', 'token_lock_failed');
+            throw new OAuthException('Cannot restrict the new token lock file to owner-only permissions.', 'token_lock_failed');
         }
+        clearstatcache(true, $lockPath);
+        $lockPermissions = fileperms($lockPath);
+        if ($lockPermissions === false || ($lockPermissions & 0077) !== 0) {
+            fclose($lock);
+            throw new OAuthException('The token lock file must be accessible only by the PHP user. Remove it and retry.', 'unsafe_token_permissions');
+        }
+        TokenStoragePath::validatePrivateFile($lockPath, 'token lock file', $this->projectRoot);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             throw new OAuthException('Cannot lock the local token file. Try again.', 'token_lock_failed');
@@ -416,6 +478,14 @@ final class TokenManager
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
+        }
+    }
+
+    private function validateStoragePath(): void
+    {
+        $validated = TokenStoragePath::prepare($this->tokenFile, $this->projectRoot);
+        if ($validated !== $this->tokenFile) {
+            throw new OAuthException('The configured token path changed after initialization. Re-run the command with a stable OAUTH_TOKEN_FILE.', 'unsafe_token_path');
         }
     }
 
